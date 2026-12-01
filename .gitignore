@@ -5,7 +5,6 @@
 **/*.rs.bk
 *private*
 /target/
-Cargo.lock
 data
 ffmpeg_input_file.txt
 temp
