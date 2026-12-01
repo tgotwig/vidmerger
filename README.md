@@ -107,6 +107,15 @@ You can install it on all the three major operating systems 🤗
 | 🐧 Linux   | 🍺 [Homwbrew](https://github.com/TGotwig/homebrew-linux-vidmerger/blob/master/vidmerger.rb) | brew tap tgotwig/linux-vidmerger<br>brew install vidmerger                                                                                                                                       |
 | 🐧 Linux   | 🍺 CURL                                                                                     | sudo curl -L https://github.com/TGotwig/vidmerger/releases/latest/download/vidmerger-linux.tar.gz -o /tmp/vidmerger-linux.tar.gz && sudo tar -xzvf /tmp/vidmerger-linux.tar.gz -C /usr/local/bin |
 | 🏳️‍🌈 Windows | 🍫 [Chocolatey](https://community.chocolatey.org/packages/vidmerger)                        | choco install ffmpeg # prerequisite<br>choco install vidmerger                                                                                                                                   |
+
+### Cargo (all platforms)
+
+If you have [Rust](https://rustup.rs) installed, you can build and install it from [crates.io](https://crates.io/crates/vidmerger) 🦀 FFmpeg must be installed as well.
+
+```bash
+cargo install vidmerger --locked
+```
+
 ### Docker (ARM & X64)
 
 You can also use Docker to run vidmerger without installing anything except Docker, hosted on [Dockerhub](https://hub.docker.com/r/tgotwig/vidmerger) 🐳

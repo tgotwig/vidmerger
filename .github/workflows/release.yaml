@@ -74,3 +74,41 @@ jobs:
       tag: ${{ github.ref_name }}
     secrets:
       VIDMERGER_CHOCO_SECRET: ${{ secrets.VIDMERGER_CHOCO_SECRET }}
+
+  release-crates-io:
+    name: 🦀 Release on crates.io
+    needs: prepare
+    runs-on: ubuntu-latest
+    # Trusted Publishing: crates.io trusts this workflow file (release.yaml), so no token secret is needed
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 🔎 Check if the version is already on crates.io
+        id: check
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}')
+          if [ "$version" != "$TAG" ]; then
+            echo "Version $version in Cargo.toml does not match the tag $TAG" >&2
+            exit 1
+          fi
+          status=$(curl -s -o /dev/null -w '%{http_code}' -A "vidmerger-release (github.com/tgotwig/vidmerger)" "https://crates.io/api/v1/crates/vidmerger/$version")
+          if [ "$status" = "200" ]; then
+            echo "vidmerger $version is already on crates.io, skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: 🔑 Get a crates.io token
+        if: steps.check.outputs.published != 'true'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: 🚀 Publish
+        if: steps.check.outputs.published != 'true'
+        env:
+          # Name is set by cargo. The token is short-lived, from the step above, not a stored secret
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- vidmerger is on [crates.io](https://crates.io/crates/vidmerger) and can be installed with `cargo install vidmerger --locked` (#158). Each release tag publishes it there.
+
 ### Changed
 
 - Removed the dependencies `term-painter`, `system_shutdown` and `stdext`, because Debian does not package them (#43). Every remaining dependency is in Debian unstable.
