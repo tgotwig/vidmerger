@@ -7,7 +7,7 @@ on:
         required: true
         type: string
     secrets:
-      VIDMERGER_TAPS_SECRET:
+      GH_VIDMERGER_SECRET:
         description: "Token that can push to the Homebrew tap"
         required: true
     outputs:
@@ -74,7 +74,7 @@ jobs:
     steps:
       - name: 🍺 Bump Brew
         env:
-          HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.VIDMERGER_TAPS_SECRET }}
+          HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GH_VIDMERGER_SECRET }}
           VERSION: ${{ needs.build.outputs.version }}
           SHA: ${{ needs.build.outputs.sha }}
         run: |

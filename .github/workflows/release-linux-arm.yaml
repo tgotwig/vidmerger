@@ -7,7 +7,7 @@ on:
         required: true
         type: string
     secrets:
-      VIDMERGER_DOCKERHUB_SECRET:
+      DOCKERHUB_VIDMERGER_SECRET:
         description: "Docker Hub access token for pushing the image"
         required: true
 permissions:
@@ -73,7 +73,7 @@ jobs:
         uses: docker/login-action@v4
         env:
           # https://app.docker.com/accounts/tgotwig/settings/personal-access-tokens
-          DOCKERHUB_SECRET: ${{ secrets.VIDMERGER_DOCKERHUB_SECRET }}
+          DOCKERHUB_SECRET: ${{ secrets.DOCKERHUB_VIDMERGER_SECRET }}
         with:
           username: tgotwig
           password: ${{ env.DOCKERHUB_SECRET }}

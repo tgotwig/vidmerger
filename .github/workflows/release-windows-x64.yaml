@@ -7,7 +7,7 @@ on:
         required: true
         type: string
     secrets:
-      VIDMERGER_CHOCO_SECRET:
+      CHOCO_VIDMERGER_SECRET:
         description: "Chocolatey API key for pushing the package"
         required: true
 permissions:
@@ -109,7 +109,7 @@ jobs:
         shell: bash
         env:
           # https://community.chocolatey.org/account
-          CHOCO_SECRET: ${{ secrets.VIDMERGER_CHOCO_SECRET }}
+          CHOCO_SECRET: ${{ secrets.CHOCO_VIDMERGER_SECRET }}
           VERSION: ${{ steps.get_version.outputs.version }}
         run: |
           version="$VERSION"

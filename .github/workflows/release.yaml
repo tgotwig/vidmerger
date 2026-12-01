@@ -40,7 +40,7 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
     secrets:
-      VIDMERGER_DOCKERHUB_SECRET: ${{ secrets.VIDMERGER_DOCKERHUB_SECRET }}
+      DOCKERHUB_VIDMERGER_SECRET: ${{ secrets.DOCKERHUB_VIDMERGER_SECRET }}
   release-linux-x64:
     name: 🐧 Release on Linux x64 and Docker Hub
     needs: prepare
@@ -48,8 +48,8 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
     secrets:
-      VIDMERGER_TAPS_SECRET: ${{ secrets.VIDMERGER_TAPS_SECRET }}
-      VIDMERGER_DOCKERHUB_SECRET: ${{ secrets.VIDMERGER_DOCKERHUB_SECRET }}
+      GH_VIDMERGER_SECRET: ${{ secrets.GH_VIDMERGER_SECRET }}
+      DOCKERHUB_VIDMERGER_SECRET: ${{ secrets.DOCKERHUB_VIDMERGER_SECRET }}
 
   release-macos:
     name: 🍎 Release on MacOS
@@ -58,7 +58,7 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
     secrets:
-      VIDMERGER_TAPS_SECRET: ${{ secrets.VIDMERGER_TAPS_SECRET }}
+      GH_VIDMERGER_SECRET: ${{ secrets.GH_VIDMERGER_SECRET }}
 
   release-windows-arm:
     name: 🏳️ Release on Windows arm64
@@ -73,7 +73,7 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
     secrets:
-      VIDMERGER_CHOCO_SECRET: ${{ secrets.VIDMERGER_CHOCO_SECRET }}
+      CHOCO_VIDMERGER_SECRET: ${{ secrets.CHOCO_VIDMERGER_SECRET }}
 
   release-crates-io:
     name: 🦀 Release on crates.io
