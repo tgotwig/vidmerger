@@ -1,8 +1,15 @@
 [package]
 authors = ["tgotwig <thomas@tgotwig.dev>"]
+categories = ["command-line-utilities", "multimedia::video"]
+description = "A wrapper around FFmpeg which simplifies merging multiple videos and adds chapters from the file names"
 edition = "2021"
+# Only what is needed to build. The test videos and images would exceed the 10 MB limit of crates.io.
+include = ["/src", "/Cargo.lock", "/CHANGELOG.md", "/LICENSE", "/README.md"]
+keywords = ["ffmpeg", "video", "merge", "chapters", "cli"]
 license = "MIT"
 name = "vidmerger"
+readme = "README.md"
+repository = "https://github.com/tgotwig/vidmerger"
 version = "0.4.3"
 
 [profile.release]
