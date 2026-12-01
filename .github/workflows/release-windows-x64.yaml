@@ -109,7 +109,7 @@ jobs:
         shell: bash
         env:
           # https://community.chocolatey.org/account
-          CHOCO_SECRET: ${{ secrets.CHOCO_VIDMERGER_SECRET }}
+          CHOCO_VIDMERGER_SECRET: ${{ secrets.CHOCO_VIDMERGER_SECRET }}
           VERSION: ${{ steps.get_version.outputs.version }}
         run: |
           version="$VERSION"
@@ -117,4 +117,4 @@ jobs:
             echo "vidmerger ${version} is already published on Chocolatey, skipping push"
             exit 0
           fi
-          choco push "vidmerger.${version}.nupkg" -s https://push.chocolatey.org/ --api-key="$CHOCO_SECRET"
+          choco push "vidmerger.${version}.nupkg" -s https://push.chocolatey.org/ --api-key="$CHOCO_VIDMERGER_SECRET"
