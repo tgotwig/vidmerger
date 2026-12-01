@@ -1,6 +1,6 @@
-use crossterm::style::Stylize;
 use std::{
   borrow::Cow,
+  ffi::OsString,
   fmt::{Display, Write as FmtWrite},
   io::{stdout, IsTerminal},
 };
@@ -8,16 +8,28 @@ use std::{
 /// Returns `text` in blue when stdout is a terminal that can show colors, otherwise as it is.
 /// Under `cargo test` it is always plain, so tests can compare strings. `NO_COLOR` turns it off.
 pub fn blue(text: impl Display) -> String {
-  paint_blue(text, !cfg!(test) && stdout_shows_colors())
+  paint_blue(
+    text,
+    !cfg!(test) && !no_color(std::env::var_os("NO_COLOR")) && stdout_shows_colors(),
+  )
 }
 
 /// Returns `text` in blue when `colored` is true, otherwise as it is.
+/// The ANSI codes are written here directly: crossterm's styling would leave `\x1b[m` codes when
+/// `NO_COLOR` is set, and on a Windows console without ANSI support it would return no text.
 pub fn paint_blue(text: impl Display, colored: bool) -> String {
   if colored {
-    text.to_string().blue().to_string()
+    // Bright blue (256-color palette, color 12) on, then only the text color is reset.
+    format!("\x1b[38;5;12m{text}\x1b[39m")
   } else {
     text.to_string()
   }
+}
+
+/// True when the value of `NO_COLOR` asks for no colors: it is set and not empty
+/// (see https://no-color.org).
+pub fn no_color(value: Option<OsString>) -> bool {
+  value.is_some_and(|value| !value.is_empty())
 }
 
 /// True when stdout is a terminal. On Windows, the console must also accept ANSI color codes.
@@ -176,14 +188,18 @@ mod tests {
 
   #[test]
   fn paint_blue_wraps_text_in_color_codes_when_colored() {
-    let painted = paint_blue("1.mp4", true);
-    // crossterm leaves the text plain when NO_COLOR is set.
-    if std::env::var_os("NO_COLOR").is_none() {
-      // Bright blue (color 12) on, then only the text color is reset.
-      assert_eq!(painted, "\x1b[38;5;12m1.mp4\x1b[39m");
-    } else {
-      assert_eq!(painted, "1.mp4");
-    }
+    assert_eq!(paint_blue("1.mp4", true), "\x1b[38;5;12m1.mp4\x1b[39m");
+  }
+
+  #[test]
+  fn no_color_is_true_for_a_non_empty_value() {
+    assert!(no_color(Some("1".into())));
+  }
+
+  #[test]
+  fn no_color_is_false_for_an_empty_or_missing_value() {
+    assert!(!no_color(Some("".into())));
+    assert!(!no_color(None));
   }
 
   #[test]
