@@ -26,6 +26,18 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-cargo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Vidmerger
+        run: |
+          cargo install vidmerger --locked
+      - name: Verify installation
+        run: |
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-homebrew:
     runs-on: ubuntu-latest
     steps:
