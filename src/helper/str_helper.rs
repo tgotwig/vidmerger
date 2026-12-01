@@ -1,6 +1,45 @@
-use std::{borrow::Cow, fmt::Write as FmtWrite};
-use term_painter::Color::BrightBlue;
-use term_painter::ToStyle;
+use std::{
+  borrow::Cow,
+  ffi::OsString,
+  fmt::{Display, Write as FmtWrite},
+  io::{stdout, IsTerminal},
+};
+
+/// Returns `text` in blue when stdout is a terminal that can show colors, otherwise as it is.
+/// Under `cargo test` it is always plain, so tests can compare strings. `NO_COLOR` turns it off.
+pub fn blue(text: impl Display) -> String {
+  paint_blue(
+    text,
+    !cfg!(test) && !no_color(std::env::var_os("NO_COLOR")) && stdout_shows_colors(),
+  )
+}
+
+/// Returns `text` in blue when `colored` is true, otherwise as it is.
+/// The ANSI codes are written here directly: crossterm's styling would leave `\x1b[m` codes when
+/// `NO_COLOR` is set, and on a Windows console without ANSI support it would return no text.
+pub fn paint_blue(text: impl Display, colored: bool) -> String {
+  if colored {
+    // Bright blue (256-color palette, color 12) on, then only the text color is reset.
+    format!("\x1b[38;5;12m{text}\x1b[39m")
+  } else {
+    text.to_string()
+  }
+}
+
+/// True when the value of `NO_COLOR` asks for no colors: it is set and not empty
+/// (see https://no-color.org).
+pub fn no_color(value: Option<OsString>) -> bool {
+  value.is_some_and(|value| !value.is_empty())
+}
+
+/// True when stdout is a terminal. On Windows, the console must also accept ANSI color codes.
+fn stdout_shows_colors() -> bool {
+  #[cfg(windows)]
+  let ansi = crossterm::ansi_support::supports_ansi();
+  #[cfg(not(windows))]
+  let ansi = true;
+  ansi && stdout().is_terminal()
+}
 
 pub fn split(string: String) -> Vec<String> {
   string.split(',').map(|s| s.to_string()).collect()
@@ -34,7 +73,7 @@ pub fn create_order_of_merging(ffmpeg_input_content: &str) -> String {
     .map(|line| {
       format!(
         "  {}",
-        BrightBlue.paint(
+        blue(
           line
             .split(['/', '\\'])
             .next_back()
@@ -140,5 +179,31 @@ mod tests {
       create_order_of_merging("C:\\target_dir\\1.mp4\nC:\\target_dir\\2.mp4"),
       "  1.mp4\n  2.mp4"
     );
+  }
+
+  #[test]
+  fn paint_blue_returns_plain_text_when_not_colored() {
+    assert_eq!(paint_blue("1.mp4", false), "1.mp4");
+  }
+
+  #[test]
+  fn paint_blue_wraps_text_in_color_codes_when_colored() {
+    assert_eq!(paint_blue("1.mp4", true), "\x1b[38;5;12m1.mp4\x1b[39m");
+  }
+
+  #[test]
+  fn no_color_is_true_for_a_non_empty_value() {
+    assert!(no_color(Some("1".into())));
+  }
+
+  #[test]
+  fn no_color_is_false_for_an_empty_or_missing_value() {
+    assert!(!no_color(Some("".into())));
+    assert!(!no_color(None));
+  }
+
+  #[test]
+  fn blue_is_plain_under_cargo_test() {
+    assert_eq!(blue("1.mp4"), "1.mp4");
   }
 }

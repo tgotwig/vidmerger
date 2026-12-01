@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Removed the dependencies `term-painter`, `system_shutdown` and `stdext`, because Debian does not package them (#43). Every remaining dependency is in Debian unstable.
+- Paths are colored only when the output goes to a terminal, so piped or logged output has no color codes. `NO_COLOR` turns the colors off.
+- On Linux, `--shutdown` runs `systemctl poweroff`, then `loginctl poweroff`, then `shutdown -h now`, until one works. macOS still asks System Events to shut down, and Windows runs `shutdown /s /t 0`.
+
 ## 🎉 [0.4.3] - 2026-11-20
 
 ### Added

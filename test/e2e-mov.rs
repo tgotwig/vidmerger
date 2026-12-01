@@ -1,7 +1,6 @@
 mod e2e_mov {
   use assert_cmd::{assert::Assert, Command};
   use std::fs;
-  use stdext::function_name;
 
   static BIN: &'static str = "vidmerger";
   static DATA_1_MOV: &'static str = "1 - chapter 1.mov";
@@ -10,7 +9,7 @@ mod e2e_mov {
 
   #[test]
   fn call_merger_with_mov_files() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_mov_files";
     prep_with_mov(test_name);
 
     let res = get_output(
@@ -41,7 +40,7 @@ mod e2e_mov {
 
   #[test]
   fn call_merger_mov() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_mov";
     prep_with_mov(test_name);
 
     let res = get_output(
@@ -60,7 +59,7 @@ mod e2e_mov {
 
   #[test]
   fn call_merger_and_skip_hidden_vids_mov() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_and_skip_hidden_vids_mov";
     prep_with_mov(test_name);
     fs::File::create(format!("data/{}/{}", test_name, DATA_3_MOV)).unwrap();
 
@@ -83,7 +82,7 @@ mod e2e_mov {
 
   #[test]
   fn call_merger_with_fps_changer_mov() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_fps_changer_mov";
     prep_with_mov(test_name);
 
     let res = get_output_err(

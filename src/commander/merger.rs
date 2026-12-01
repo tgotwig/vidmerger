@@ -1,13 +1,12 @@
 use crate::commander::_cmd::{self, AudioProfile, MediaStream, VideoTarget};
 use crate::commander::cropper;
+use crate::helper::str_helper::blue;
 use crate::helper::str_helper::gen_input_file_content_for_ffmpeg;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::str;
-use term_painter::Color::BrightBlue;
-use term_painter::ToStyle;
 
 /// What happens to one input before the merge.
 #[derive(Debug, PartialEq, Eq)]
@@ -297,10 +296,7 @@ pub fn merge(
   }
   let mut file_path = tmp_dir.clone();
   file_path.push("chapters.txt");
-  println!(
-    "📖 Chapters file: {}",
-    BrightBlue.paint(file_path.to_string_lossy())
-  );
+  println!("📖 Chapters file: {}", blue(file_path.to_string_lossy()));
   let mut file = File::create(&file_path).expect("Failed to create file");
   file
     .write_all(metadata_string.as_bytes())
@@ -344,7 +340,7 @@ pub fn merge(
   }
 
   if res.status.success() {
-    println!("🐣 Generated: {}", BrightBlue.paint(&output_str));
+    println!("🐣 Generated: {}", blue(&output_str));
   } else {
     panic!(
       "❌ Something went wrong (exit code: {:?}):{}",

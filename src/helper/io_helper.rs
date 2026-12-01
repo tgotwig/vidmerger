@@ -192,6 +192,81 @@ pub fn wait_for_enter_or_esc_key() {
   disable_raw_mode().unwrap();
 }
 
+/// The commands that shut down this OS, in the order they are tried. Like the desktop's own
+/// power-off button, the first ones need no sudo. `shutdown -h now` is the last resort on Linux.
+fn shutdown_commands() -> Vec<(&'static str, Vec<&'static str>)> {
+  if cfg!(target_os = "windows") {
+    vec![("shutdown", vec!["/s", "/t", "0"])]
+  } else if cfg!(target_os = "macos") {
+    vec![(
+      "osascript",
+      vec!["-e", "tell application \"System Events\" to shut down"],
+    )]
+  } else {
+    vec![
+      ("systemctl", vec!["poweroff"]),
+      ("loginctl", vec!["poweroff"]),
+      ("shutdown", vec!["-h", "now"]),
+    ]
+  }
+}
+
+/// Shuts down the computer, for `--shutdown`. Returns `Err` when no shutdown command worked.
+pub fn shutdown() -> Result<()> {
+  shutdown_with(&shutdown_commands(), |program, args| {
+    process::Command::new(program)
+      .args(args)
+      .status()
+      .is_ok_and(|status| status.success())
+  })
+}
+
+/// Runs `commands` in order with `run` until one succeeds. Later commands are not run.
+/// Returns `Err` when every command fails.
+pub fn shutdown_with(
+  commands: &[(&str, Vec<&str>)],
+  run: impl Fn(&str, &[&str]) -> bool,
+) -> Result<()> {
+  if commands.iter().any(|(program, args)| run(program, args)) {
+    Ok(())
+  } else {
+    Err(io::Error::other("no shutdown command worked"))
+  }
+}
+
+#[cfg(test)]
+mod test_shutdown_with {
+  use super::*;
+  use std::cell::RefCell;
+
+  #[test]
+  fn stops_at_the_first_command_that_works() {
+    let tried = RefCell::new(Vec::new());
+    let commands = vec![("a", vec![]), ("b", vec![]), ("c", vec![])];
+    let result = shutdown_with(&commands, |program, _| {
+      tried.borrow_mut().push(program.to_string());
+      program == "b"
+    });
+    assert!(result.is_ok());
+    assert_eq!(*tried.borrow(), vec!["a", "b"]);
+  }
+
+  #[test]
+  fn passes_the_arguments_of_each_command() {
+    let commands = vec![("shutdown", vec!["-h", "now"])];
+    let result = shutdown_with(&commands, |program, args| {
+      program == "shutdown" && args == ["-h", "now"]
+    });
+    assert!(result.is_ok());
+  }
+
+  #[test]
+  fn fails_when_every_command_fails() {
+    let commands = vec![("a", vec![]), ("b", vec![])];
+    assert!(shutdown_with(&commands, |_, _| false).is_err());
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;

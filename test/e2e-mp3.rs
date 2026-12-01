@@ -2,7 +2,6 @@ mod e2e_mp3 {
   use assert_cmd::{assert::Assert, Command};
   use k9::assertions::{greater_than::assert_greater_than, lesser_than::assert_lesser_than};
   use std::fs;
-  use stdext::function_name;
 
   static BIN: &'static str = "vidmerger";
   static DATA_1_MP3: &'static str = "1 - chapter 1.mp3";
@@ -10,7 +9,7 @@ mod e2e_mp3 {
 
   #[test]
   fn call_merger_on_audio_files() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_on_audio_files";
     prep_audio(test_name);
 
     let res = get_output(

@@ -3,7 +3,6 @@ mod e2e_mp4 {
   use k9::assertions::{greater_than::assert_greater_than, lesser_than::assert_lesser_than};
   use regex::Regex;
   use std::fs;
-  use stdext::function_name;
 
   static BIN: &'static str = "vidmerger";
   static DATA_1_MP4: &'static str = "1 - chapter 1.mp4";
@@ -12,7 +11,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger";
     prep(test_name);
 
     let res = get_output(
@@ -30,7 +29,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger_with_alaw_audio_reencodes_to_aac() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_alaw_audio_reencodes_to_aac";
     prep_with_alaw_audio(test_name);
 
     let res = get_output(
@@ -54,7 +53,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger_with_timecode_stream_falls_back_and_merges() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_timecode_stream_falls_back_and_merges";
     prep_with_timecode_stream(test_name);
 
     let res = get_output(
@@ -90,7 +89,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger_and_skip_hidden_vids() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_and_skip_hidden_vids";
     prep_with_hidden_file(test_name);
 
     let res = get_output(
@@ -111,7 +110,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger_against_mp4() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_against_mp4";
     prep(test_name);
 
     Command::cargo_bin(BIN)
@@ -125,7 +124,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger_with_fps_changer() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_fps_changer";
     prep_with_different_fps_values(test_name);
 
     let res = get_output_err(
@@ -144,7 +143,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger_with_fps_changer_with_fps_cli_arg() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_fps_changer_with_fps_cli_arg";
     prep_with_different_fps_values(test_name);
 
     let res = get_output_err(
@@ -164,7 +163,7 @@ mod e2e_mp4 {
 
   #[test]
   fn call_merger_without_fps_changer_on_vids_with_different_fps_values() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_without_fps_changer_on_vids_with_different_fps_values";
     prep_with_different_fps_values(test_name);
 
     get_output_err(

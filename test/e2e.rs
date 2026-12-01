@@ -2,7 +2,6 @@ mod e2e {
   use assert_cmd::{assert::Assert, Command};
   use regex::Regex;
   use std::fs;
-  use stdext::function_name;
 
   static BIN: &'static str = "vidmerger";
 
@@ -69,7 +68,7 @@ mod e2e {
   #[cfg(unix)]
   #[test]
   fn call_merger_keeps_first_video_first_when_fps_changes() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_keeps_first_video_first_when_fps_changes";
     let input_dir = std::path::PathBuf::from(format!("data/{test_name}"));
     fs::create_dir_all(&input_dir).unwrap();
     let input_dir = fs::canonicalize(input_dir).unwrap();
@@ -156,7 +155,7 @@ mod e2e {
 
   #[test]
   fn call_merger_with_skip_cropper_keeps_black_bars() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_skip_cropper_keeps_black_bars";
     prep_with_black_bars(test_name);
 
     let res = get_output(
@@ -183,7 +182,7 @@ mod e2e {
 
   #[test]
   fn call_merger_with_skip_cropper_and_mixed_bars_keeps_everything() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_with_skip_cropper_and_mixed_bars_keeps_everything";
     fs::create_dir(format!("data/{}", test_name)).unwrap_or_default();
     // Clip 1 has bars. Clip 2 has no bars.
     Command::new("ffmpeg")
@@ -234,7 +233,7 @@ mod e2e {
 
   #[test]
   fn call_merger_crops_black_bars() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_crops_black_bars";
     prep_with_black_bars(test_name);
 
     let res = get_output(
@@ -267,7 +266,7 @@ mod e2e {
 
   #[test]
   fn call_merger_crops_only_some_inputs_and_merges() {
-    let test_name = function_name!().split("::").last().unwrap();
+    let test_name = "call_merger_crops_only_some_inputs_and_merges";
     fs::create_dir(format!("data/{}", test_name)).unwrap_or_default();
     // Clip 1 has bars and is cropped. Clip 2 has no bars and is not cropped.
     Command::new("ffmpeg")
