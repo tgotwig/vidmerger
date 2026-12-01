@@ -49,7 +49,7 @@ jobs:
 
       - name: ⬇️ Install task
         run: |
-          curl -sL "https://github.com/go-task/task/releases/download/v3.9.0/task_linux_amd64.tar.gz" | tar xz
+          curl -sL "https://github.com/go-task/task/releases/download/v3.54.0/task_linux_amd64.tar.gz" | tar xz
           sudo mv task /usr/local/bin
 
       - name: 🕵️ Run tests
