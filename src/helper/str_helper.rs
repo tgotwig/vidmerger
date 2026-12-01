@@ -1,6 +1,33 @@
-use std::{borrow::Cow, fmt::Write as FmtWrite};
-use term_painter::Color::BrightBlue;
-use term_painter::ToStyle;
+use crossterm::style::Stylize;
+use std::{
+  borrow::Cow,
+  fmt::{Display, Write as FmtWrite},
+  io::{stdout, IsTerminal},
+};
+
+/// Returns `text` in blue when stdout is a terminal that can show colors, otherwise as it is.
+/// Under `cargo test` it is always plain, so tests can compare strings. `NO_COLOR` turns it off.
+pub fn blue(text: impl Display) -> String {
+  paint_blue(text, !cfg!(test) && stdout_shows_colors())
+}
+
+/// Returns `text` in blue when `colored` is true, otherwise as it is.
+pub fn paint_blue(text: impl Display, colored: bool) -> String {
+  if colored {
+    text.to_string().blue().to_string()
+  } else {
+    text.to_string()
+  }
+}
+
+/// True when stdout is a terminal. On Windows, the console must also accept ANSI color codes.
+fn stdout_shows_colors() -> bool {
+  #[cfg(windows)]
+  let ansi = crossterm::ansi_support::supports_ansi();
+  #[cfg(not(windows))]
+  let ansi = true;
+  ansi && stdout().is_terminal()
+}
 
 pub fn split(string: String) -> Vec<String> {
   string.split(',').map(|s| s.to_string()).collect()
@@ -34,7 +61,7 @@ pub fn create_order_of_merging(ffmpeg_input_content: &str) -> String {
     .map(|line| {
       format!(
         "  {}",
-        BrightBlue.paint(
+        blue(
           line
             .split(['/', '\\'])
             .next_back()
@@ -140,5 +167,27 @@ mod tests {
       create_order_of_merging("C:\\target_dir\\1.mp4\nC:\\target_dir\\2.mp4"),
       "  1.mp4\n  2.mp4"
     );
+  }
+
+  #[test]
+  fn paint_blue_returns_plain_text_when_not_colored() {
+    assert_eq!(paint_blue("1.mp4", false), "1.mp4");
+  }
+
+  #[test]
+  fn paint_blue_wraps_text_in_color_codes_when_colored() {
+    let painted = paint_blue("1.mp4", true);
+    // crossterm leaves the text plain when NO_COLOR is set.
+    if std::env::var_os("NO_COLOR").is_none() {
+      // Bright blue (color 12) on, then only the text color is reset.
+      assert_eq!(painted, "\x1b[38;5;12m1.mp4\x1b[39m");
+    } else {
+      assert_eq!(painted, "1.mp4");
+    }
+  }
+
+  #[test]
+  fn blue_is_plain_under_cargo_test() {
+    assert_eq!(blue("1.mp4"), "1.mp4");
   }
 }

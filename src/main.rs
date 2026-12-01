@@ -5,6 +5,7 @@ mod helper;
 use crate::commander::cropper::crop_black_bars;
 use crate::commander::fps_changer::change_fps;
 use crate::commander::selector::select;
+use crate::helper::str_helper::blue;
 use crate::helper::str_helper::create_order_of_merging;
 use clap::ArgMatches;
 use cli::Cli;
@@ -13,6 +14,7 @@ use helper::io_helper::create_tmp_dir;
 use helper::io_helper::exit_when_ffmpeg_not_available;
 use helper::io_helper::output_is_ready;
 use helper::io_helper::remove_file;
+use helper::io_helper::shutdown;
 use helper::io_helper::wait_for_enter_or_esc_key;
 use helper::str_helper::split;
 use lazy_static::lazy_static;
@@ -20,9 +22,6 @@ use path_slash::PathExt;
 use std::fs;
 use std::io::Error;
 use std::path::Path;
-use system_shutdown::shutdown;
-use term_painter::Color::BrightBlue;
-use term_painter::ToStyle;
 
 lazy_static! {
   static ref MATCHES: ArgMatches = Cli::init().get_matches();
@@ -73,7 +72,7 @@ fn main() -> Result<(), Error> {
       let tmp_dir = create_tmp_dir();
       println!(
         "🗂️  Temporary files go to: {}",
-        BrightBlue.paint(tmp_dir.to_slash().unwrap())
+        blue(tmp_dir.to_slash().unwrap())
       );
 
       if !skip_fps_changer {
@@ -97,7 +96,7 @@ fn main() -> Result<(), Error> {
       create(&ffmpeg_input_file, ffmpeg_input_content);
       println!(
         "🐣 Generated: {} (contains merge order)",
-        BrightBlue.paint(ffmpeg_input_file.to_slash().unwrap())
+        blue(ffmpeg_input_file.to_slash().unwrap())
       );
 
       // `merge` takes the folder by value, so keep its path for the cleanup below.
@@ -119,7 +118,7 @@ fn main() -> Result<(), Error> {
         } else {
           println!(
             "🧹 Removed temporary files: {}",
-            BrightBlue.paint(run_folder.to_slash().unwrap())
+            blue(run_folder.to_slash().unwrap())
           );
         }
       }

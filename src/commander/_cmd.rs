@@ -1,6 +1,7 @@
 use crate::cli::Cli;
 use crate::helper::io_helper::verbose;
 use crate::helper::progress_helper::ProgressBar;
+use crate::helper::str_helper::blue;
 use clap::ArgMatches;
 use lazy_static::lazy_static;
 use path_slash::PathBufExt;
@@ -11,8 +12,6 @@ use std::{
   process::{Child, Command, Output, Stdio},
   sync::OnceLock,
 };
-use term_painter::Color::BrightBlue;
-use term_painter::ToStyle;
 
 lazy_static! {
   static ref MATCHES: ArgMatches = Cli::init().get_matches();
@@ -65,7 +64,7 @@ pub fn merge(
 
   println!(
     "🚀 Run Merger, calling: {}",
-    BrightBlue.paint(describe("ffmpeg", &args))
+    blue(describe("ffmpeg", &args))
   );
 
   if verbose() {
@@ -397,7 +396,7 @@ fn run_convert(
   let shown: Vec<&str> = args.iter().map(String::as_str).collect();
   println!(
     "🔁 Converting for merge, calling: {}",
-    BrightBlue.paint(describe("ffmpeg", &shown))
+    blue(describe("ffmpeg", &shown))
   );
 
   // `output()` captures stderr too, so a failure message can be shown.
@@ -534,7 +533,7 @@ pub fn adjust_fps_by_ffmpeg(
   let shown: Vec<&str> = args.iter().copied().chain([output]).collect();
   println!(
     "🚀 Start FPS Changer, calling: {}",
-    BrightBlue.paint(describe("ffmpeg", &shown))
+    blue(describe("ffmpeg", &shown))
   );
 
   if verbose() {
@@ -674,7 +673,7 @@ pub fn get_media_seconds(media_path: &str) -> Result<f64, Box<dyn std::error::Er
   if verbose() {
     println!(
       "📖 Getting media seconds, calling: {}",
-      BrightBlue.paint(describe("ffprobe", &args))
+      blue(describe("ffprobe", &args))
     );
   }
   let output = spawn_command("ffprobe", &args, false)?.wait_with_output()?;

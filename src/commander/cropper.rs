@@ -3,10 +3,9 @@ use crate::commander::_cmd::{
   probe_streams, run_with_frame_progress, run_with_progress, video_frame_count, PROGRESS_ARGS,
 };
 use crate::helper::io_helper::verbose;
+use crate::helper::str_helper::blue;
 use crate::helper::str_helper::gen_input_file_content_for_ffmpeg;
 use std::{fs, path::Path, process::Command};
-use term_painter::Color::BrightBlue;
-use term_painter::ToStyle;
 
 /// Removes black bars from the video inputs before the merge.
 /// Returns `None` and does nothing when no input has black bars.
@@ -40,7 +39,7 @@ pub fn crop_black_bars(
       let file_name = Path::new(file).file_name().unwrap().to_string_lossy();
       let output = dir.join(file_name.as_ref()).to_string_lossy().to_string();
       println!("✂️  Removing black bars from {file}, calling: crop={crop}");
-      println!("💾 Will create: {}", BrightBlue.paint(&output));
+      println!("💾 Will create: {}", blue(&output));
 
       let res = crop_with_cpu_fallback(file, &crop, &output, duration);
       if !res.status.success() {
@@ -51,7 +50,7 @@ pub fn crop_black_bars(
           String::from_utf8_lossy(&res.stderr)
         );
       }
-      println!("🔪 Cropped: {}", BrightBlue.paint(&output));
+      println!("🔪 Cropped: {}", blue(&output));
       (output, true)
     })
     .collect();
@@ -269,10 +268,7 @@ fn crop_with_cpu_fallback(
       .map(String::as_str)
       .chain([output_arg.as_str()])
       .collect();
-    println!(
-      "🔪 Cropping, calling: {}",
-      BrightBlue.paint(describe("ffmpeg", &shown))
-    );
+    println!("🔪 Cropping, calling: {}", blue(describe("ffmpeg", &shown)));
     if !verbose() {
       args.extend(PROGRESS_ARGS.map(String::from));
     }
