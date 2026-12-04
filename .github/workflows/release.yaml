@@ -120,6 +120,10 @@ jobs:
     # The .deb files come from the deb jobs of both Linux workflows
     needs: [release-linux-arm, release-linux-x64]
     runs-on: ubuntu-latest
+    # One at a time, so each run clones the gh-pages commit of the run before it
+    concurrency:
+      group: apt-publish
+      cancel-in-progress: false
     permissions:
       contents: write
       # For actions/deploy-pages
