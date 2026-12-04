@@ -14,6 +14,20 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-arm-apt:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Vidmerger
+        run: |
+          sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources
+          sudo apt-get update && sudo apt-get install -y vidmerger
+      - name: Verify installation
+        run: |
+          ffmpeg -version
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-curl:
     runs-on: ubuntu-latest
     steps:
@@ -23,6 +37,20 @@ jobs:
           sudo curl -L https://github.com/TGotwig/vidmerger/releases/latest/download/vidmerger-linux.tar.gz -o /tmp/vidmerger-linux.tar.gz && sudo tar -xzvf /tmp/vidmerger-linux.tar.gz -C /usr/local/bin
       - name: Verify installation
         run: |
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-apt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Vidmerger
+        run: |
+          sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources
+          sudo apt-get update && sudo apt-get install -y vidmerger
+      - name: Verify installation
+        run: |
+          ffmpeg -version
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }

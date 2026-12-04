@@ -177,3 +177,39 @@ jobs:
             exit 1
           fi
           docker buildx imagetools create $tags "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
+
+  deb:
+    name: 📦 Build amd64 .deb
+    runs-on: ubuntu-latest
+    # Built on Ubuntu 22.04 (glibc 2.35), so the .deb also installs on Debian 12+ and Ubuntu 22.04+
+    container: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: ⬇️ Install Rust and cargo-deb
+        run: |
+          apt-get update
+          # dpkg-dev has dpkg-shlibdeps, which cargo-deb needs to add the libc6 dependency
+          apt-get install -y --no-install-recommends ca-certificates curl dpkg-dev gcc libc6-dev
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$(awk '/^rust /{print $2}' .tool-versions)"
+          "$HOME/.cargo/bin/cargo" install cargo-deb --locked
+
+      - name: 🧑‍🔧 Build .deb
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          "$HOME/.cargo/bin/cargo" deb --locked
+          deb="target/debian/vidmerger_${TAG}-1_amd64.deb"
+          if [ ! -f "$deb" ]; then
+            echo "Expected $deb, found: $(ls target/debian)" >&2
+            exit 1
+          fi
+
+      # The APT job in release.yaml downloads it from here
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-amd64
+          path: target/debian/*.deb
+          if-no-files-found: error
