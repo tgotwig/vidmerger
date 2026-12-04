@@ -15,7 +15,7 @@
 
 For example to publish an existing version on a new channel, or after a job failed. Every job skips what is already done.
 
-1. Make sure `main` has the version `x.y.z` in `Cargo.toml` and the same tool code as the tag (`git diff x.y.z main -- src`), because a manual run builds from `main`. Otherwise Prepare stops the run.
+1. A manual run builds from `main` on GitHub. Fetch it with `git fetch https://github.com/tgotwig/vidmerger.git main`, then check that it has the version `x.y.z` (`git show FETCH_HEAD:Cargo.toml | grep '^version'`) and the same tool code as the tag (`git diff x.y.z FETCH_HEAD -- src` prints nothing). Prepare only stops a run when the version differs, so the code check is up to you.
 2. Start the release by hand: `gh workflow run release.yaml -R tgotwig/vidmerger -f tag=x.y.z`
 3. Follow it with `gh run watch -R tgotwig/vidmerger`.
 4. If the release is still a draft, remove the draft marker.
