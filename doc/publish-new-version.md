@@ -2,7 +2,7 @@
 
 ## 🎉 New version
 
-1. Rename the old version everywhere to the new one, except for the changelog. Update `Cargo.lock` with `cargo update -p vidmerger --offline`, because crates.io publishes with `--locked`.
+1. Rename the old version everywhere to the new one, except for the changelog. Update `Cargo.lock` with `cargo update -p vidmerger`, because crates.io publishes with `--locked`.
 2. Update [README.md](../README.md) with changes from the [CHANGELOG.md](../CHANGELOG.md).
 3. Have `Unreleased` still in the changelog.
 4. Create a commit `ci: publish x.y.z` from that, but dont push it.
@@ -13,9 +13,9 @@
 
 ## 🔁 Existing version again
 
-For example to publish an existing version on a new channel, or after a job failed. Every job skips what is already done.
+For example to publish an existing version on a new channel, or after a job failed. The builds run again, but every step that publishes something skips it when it is already done.
 
-1. A manual run builds from `main` on GitHub. Fetch it with `git fetch https://github.com/tgotwig/vidmerger.git main`, then check that it has the version `x.y.z` (`git show FETCH_HEAD:Cargo.toml | grep '^version'`) and the same tool code as the tag (`git diff x.y.z FETCH_HEAD -- src` prints nothing). Prepare only stops a run when the version differs, so the code check is up to you.
+1. A manual run builds from `main` on GitHub. Fetch it with `git fetch https://github.com/tgotwig/vidmerger.git main`, then check that it has the version `x.y.z` (`git show FETCH_HEAD:Cargo.toml | grep '^version'`) and the same build inputs as the tag: `git diff x.y.z FETCH_HEAD -- src Cargo.lock Cargo.toml` may only show packaging metadata like `[package.metadata.deb]`. Prepare only stops a run when the version differs, so this check is up to you.
 2. Start the release by hand: `gh workflow run release.yaml -R tgotwig/vidmerger -f tag=x.y.z`
 3. Follow it with `gh run watch -R tgotwig/vidmerger`.
 4. If the release is still a draft, remove the draft marker.
