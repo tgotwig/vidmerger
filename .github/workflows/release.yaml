@@ -120,6 +120,14 @@ jobs:
     # The .deb files come from the deb jobs of both Linux workflows
     needs: [release-linux-arm, release-linux-x64]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # For actions/deploy-pages
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -173,6 +181,7 @@ jobs:
           touch "$site/.nojekyll"
           cp script/apt-index.html "$site/index.html"
 
+      # gh-pages keeps the .deb files of all versions, so the next release can add to them
       - name: 🚀 Push gh-pages
         env:
           TAG: ${{ github.ref_name }}
@@ -187,3 +196,13 @@ jobs:
           fi
           git commit -m "ci: publish $TAG on apt"
           git push origin gh-pages
+
+      # A push with GITHUB_TOKEN does not start a Pages build, so the site is deployed here.
+      # Needs Settings → Pages → Source: "GitHub Actions"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+      - name: 🌐 Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v5
