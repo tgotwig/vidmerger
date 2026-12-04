@@ -15,7 +15,9 @@
 
 For example to publish an existing version on a new channel, or after a job failed. Every job skips what is already done.
 
-1. Make sure `main` has the same tool code as the tag (`git diff x.y.z main -- src`), because a manual run builds from `main`.
+1. Make sure `main` has the version `x.y.z` in `Cargo.toml` and the same tool code as the tag (`git diff x.y.z main -- src`), because a manual run builds from `main`. Otherwise Prepare stops the run.
 2. Start the release by hand: `gh workflow run release.yaml -R tgotwig/vidmerger -f tag=x.y.z`
 3. Follow it with `gh run watch -R tgotwig/vidmerger`.
-4. If everything looks good, run [install.yaml](../.github/workflows/install.yaml) by hand: `gh workflow run install.yaml -R tgotwig/vidmerger`
+4. If the release is still a draft, remove the draft marker.
+5. If the run opened new PRs in [homebrew-vidmerger](https://github.com/tgotwig/homebrew-vidmerger) or [homebrew-linux-vidmerger](https://github.com/tgotwig/homebrew-linux-vidmerger), merge them.
+6. Run [install.yaml](../.github/workflows/install.yaml) by hand: `gh workflow run install.yaml -R tgotwig/vidmerger`
