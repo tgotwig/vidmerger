@@ -25,6 +25,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          # A manual run builds from the branch it was started on, so that code must be the tag's version
+          version=$(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}')
+          if [ "$version" != "$TAG" ]; then
+            echo "Cargo.toml has version $version, but the release is $TAG. Start the run from a ref with version $TAG" >&2
+            exit 1
+          fi
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "Release $TAG already exists, skipping creation"
             exit 0
