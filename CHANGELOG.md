@@ -7,9 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- vidmerger is on [crates.io](https://crates.io/crates/vidmerger) and can be installed with `cargo install vidmerger --locked` (#158). Each release tag publishes it there.
+## 🎉 [0.4.4] - 2026-12-04
 
 ### Changed
 
