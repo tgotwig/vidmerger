@@ -182,7 +182,7 @@ jobs:
     name: 📦 Build amd64 .deb
     runs-on: ubuntu-latest
     # Built on Ubuntu 22.04 (glibc 2.35), so the .deb also installs on Debian 12+ and Ubuntu 22.04+
-    container: ubuntu:22.04
+    container: ubuntu:26.04
     steps:
       - uses: actions/checkout@v7
         with:
