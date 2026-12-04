@@ -3,6 +3,13 @@ on:
   push:
     tags:
       - "*"
+  # Runs the release of an existing tag again, e.g. to publish it on a new channel. Jobs skip what is already done.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag in the format x.y.z"
+        required: true
+        type: string
 permissions:
   contents: write
 jobs:
@@ -16,30 +23,31 @@ jobs:
           # Names are set by GitHub: GITHUB_TOKEN is built into Actions, and the gh CLI reads GH_TOKEN
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists, skipping creation"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists, skipping creation"
             exit 0
           fi
           # Release notes are the lines between "## ... [<tag>]" and the next "## " heading in CHANGELOG.md,
           # or between "## [Unreleased]" and the next "## " heading when the tag has no section yet
-          tag_re=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/[.]/\\./g')
+          tag_re=$(printf '%s' "$TAG" | sed 's/[.]/\\./g')
           sed -n "/^## .*\[$tag_re\]/,/^## /{/^## /!p;}" CHANGELOG.md > "$RUNNER_TEMP/release_notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release_notes.md"; then
             sed -n '/^## \[Unreleased\]/,/^## /{/^## /!p;}' CHANGELOG.md > "$RUNNER_TEMP/release_notes.md"
           fi
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release_notes.md"; then
-            echo "No release notes found under [$GITHUB_REF_NAME] or [Unreleased] in CHANGELOG.md" >&2
+            echo "No release notes found under [$TAG] or [Unreleased] in CHANGELOG.md" >&2
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release_notes.md"
+          gh release create "$TAG" --draft --title "$TAG" --notes-file "$RUNNER_TEMP/release_notes.md"
 
   release-linux-arm:
     name: 🐧 Release on Linux arm64 and Docker Hub
     needs: prepare
     uses: ./.github/workflows/release-linux-arm.yaml
     with:
-      tag: ${{ github.ref_name }}
+      tag: ${{ inputs.tag || github.ref_name }}
     secrets:
       DOCKERHUB_VIDMERGER_SECRET: ${{ secrets.DOCKERHUB_VIDMERGER_SECRET }}
   release-linux-x64:
@@ -47,7 +55,7 @@ jobs:
     needs: prepare
     uses: ./.github/workflows/release-linux-x64.yaml
     with:
-      tag: ${{ github.ref_name }}
+      tag: ${{ inputs.tag || github.ref_name }}
     secrets:
       # GH_ instead of GITHUB_, because GitHub reserves GITHUB_ for secret names
       GH_VIDMERGER_SECRET: ${{ secrets.GH_VIDMERGER_SECRET }}
@@ -58,7 +66,7 @@ jobs:
     needs: prepare
     uses: ./.github/workflows/release-macos.yaml
     with:
-      tag: ${{ github.ref_name }}
+      tag: ${{ inputs.tag || github.ref_name }}
     secrets:
       GH_VIDMERGER_SECRET: ${{ secrets.GH_VIDMERGER_SECRET }}
 
@@ -67,13 +75,13 @@ jobs:
     needs: prepare
     uses: ./.github/workflows/release-windows-arm.yaml
     with:
-      tag: ${{ github.ref_name }}
+      tag: ${{ inputs.tag || github.ref_name }}
   release-windows-x64:
     name: 🏳️ Release on Windows x64 and Chocolatey
     needs: prepare
     uses: ./.github/workflows/release-windows-x64.yaml
     with:
-      tag: ${{ github.ref_name }}
+      tag: ${{ inputs.tag || github.ref_name }}
     secrets:
       CHOCO_VIDMERGER_SECRET: ${{ secrets.CHOCO_VIDMERGER_SECRET }}
 
@@ -92,7 +100,7 @@ jobs:
       - name: 🔎 Check if the version is already on crates.io
         id: check
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           version=$(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}')
           if [ "$version" != "$TAG" ]; then
@@ -147,7 +155,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for deb in "$RUNNER_TEMP"/deb/*.deb; do
@@ -188,7 +196,7 @@ jobs:
       # gh-pages keeps the .deb files of all versions, so the next release can add to them
       - name: 🚀 Push gh-pages
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           cd "$RUNNER_TEMP/site"
           git config user.name "github-actions[bot]"
