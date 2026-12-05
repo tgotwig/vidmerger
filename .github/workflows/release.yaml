@@ -201,9 +201,11 @@ jobs:
           # From = GPG (a key made only for this repository), for = vidmerger, scope = APT
           GPG_VIDMERGER_APT_SECRET: ${{ secrets.GPG_VIDMERGER_APT_SECRET }}
         run: |
+          # apt-ftparchive is in apt-utils, which the runner image does not have
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils
           site="$RUNNER_TEMP/site"
           mkdir -p "$site/pool/main"
-          cp -n "$RUNNER_TEMP"/deb/*.deb "$site/pool/main/"
+          cp --update=none "$RUNNER_TEMP"/deb/*.deb "$site/pool/main/"
           printf '%s\n' "$GPG_VIDMERGER_APT_SECRET" | gpg --batch --import
           sh script/apt-repo.sh "$site"
           touch "$site/.nojekyll"
