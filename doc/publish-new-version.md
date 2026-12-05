@@ -19,7 +19,7 @@ For example to publish an existing version on a new channel, or after a job fail
 2. Check that `main` has the version `x.y.z`: `git show refs/check/main:Cargo.toml | grep '^version'`
 3. Check that `main` has the same build inputs as the tag: `git diff refs/check/x.y.z refs/check/main -- src Cargo.lock Cargo.toml .tool-versions` may only show packaging metadata like `[package.metadata.deb]`. Prepare only stops a run when the version differs, so this check is up to you.
 4. Note the commit you checked: `git rev-parse refs/check/main`. Prepare stops the run if `main` has moved on since then, so only this commit is built.
-5. Start the release by hand: `gh workflow run release.yaml -R tgotwig/vidmerger -f tag=x.y.z -f commit=<SHA>`. With gh 2.87 or newer it prints the URL of the run, which ends with the run ID. With an older gh, find the ID with `gh run list -R tgotwig/vidmerger -w release.yaml -e workflow_dispatch -L 1`.
+5. Start the release by hand: `gh workflow run release.yaml -R tgotwig/vidmerger -f tag=x.y.z -f commit=<SHA>`. It prints the URL of exactly this run, which ends with the run ID. This needs gh 2.87 or newer (`gh --version`), older versions print no URL.
 6. Follow it with `gh run watch <RUN_ID> -R tgotwig/vidmerger --exit-status`. Only go on when the run succeeded. If it failed, fix the cause and start again at step 1.
 7. If the release is still a draft, check that all files are attached (`gh release view x.y.z -R tgotwig/vidmerger`), then remove the draft marker.
 8. If the run opened new PRs in [homebrew-vidmerger](https://github.com/tgotwig/homebrew-vidmerger) or [homebrew-linux-vidmerger](https://github.com/tgotwig/homebrew-linux-vidmerger), merge them.
