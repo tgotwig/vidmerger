@@ -1,0 +1,38 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64 arm64
+Codename: stable
+Components: main
+Date: Sat, 05 Dec 2026 10:46:26 +0000
+Description: vidmerger from https://github.com/tgotwig/vidmerger
+Label: vidmerger
+Origin: vidmerger
+Suite: stable
+MD5Sum:
+ d824883dc813ace39e9429fda9214026              931 main/binary-amd64/Packages
+ 5c062fd4e8699a8cda4fd33fbf47c6d3              623 main/binary-amd64/Packages.gz
+ 73d81c57e4389e5e440f02c1921981c0              931 main/binary-arm64/Packages
+ 7109bcaee2297ee29371dad39bf3fffb              620 main/binary-arm64/Packages.gz
+SHA1:
+ 66d378ec084d443737349869b9348b362baa43dc              931 main/binary-amd64/Packages
+ 3963c0a35c1a66c47ff9b1d7a847e83a61770513              623 main/binary-amd64/Packages.gz
+ 338253c1429cecaa285f33bc5351852bf04ec8ad              931 main/binary-arm64/Packages
+ a5bb666b9977b48f2825598ac8764a0af6339b45              620 main/binary-arm64/Packages.gz
+SHA256:
+ 4429178707aae92b150e48c547a655cfb4fac4b314c0526a19677a8d2c15dce9              931 main/binary-amd64/Packages
+ 71fe57d49754e7c92edd1762f26678463c70a707a8263afff94324405761ca4a              623 main/binary-amd64/Packages.gz
+ 3d5acd09bf3d4e72c8ea2767f7cf400e4230866f5795f36f2f55f60f89deec48              931 main/binary-arm64/Packages
+ 8c8d9b9d003513dc07ec6440101bd8d790a0073d4888eeba1eea3dfe66e1ba52              620 main/binary-arm64/Packages.gz
+SHA512:
+ 0c81a7a609b19bcd9f576470a3221c2103398759ec25be60184c4dec9a918af5adbd4efbd733c02909dc3f119b018770acdcb3a1b13457cd7d1c1fb4cad69b48              931 main/binary-amd64/Packages
+ ac0852e0d6bb47e5326767a36a965c28bf55a5b262454cb0f51e6fd1bea3760d3361288778e62bb715a62d53dc4a7b58f14b4e4d80a0e88215a814f97b222d2d              623 main/binary-amd64/Packages.gz
+ fe18fe81a4494c7e1c9cac6f5a04fd42478acf2f656cba0b6624a461d475b5e2649525bbe9d0bab849bd48567114ececb15645845aa982c05980fa68213f1953              931 main/binary-arm64/Packages
+ 913bafb11ab506f7d6dd30b4e6bd6e326e630d66b550c3cf018c3d6b6a6a6fe07596dcf6f665061392af31ee0d9e7b75f7ec9985a7b2de5c4e7c4968d6b04010              620 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQTsKBSmUD5NZWJaZLtmdMt1sTZ3XgUCaxPrggAKCRBmdMt1sTZ3
+Xrq0AQCCUU9zZTvN8Sv5O2njMirrta+jUR8y4QO6rpuv8GHo1QEA2yxfCHioHL7q
+voekNePn+7FrCE0LFBKcip9OXe0aSwE=
+=cb0x
+-----END PGP SIGNATURE-----

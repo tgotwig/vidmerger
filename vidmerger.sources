@@ -1,0 +1,15 @@
+Types: deb
+URIs: https://tgotwig.github.io/vidmerger
+Suites: stable
+Components: main
+Signed-By:
+ -----BEGIN PGP PUBLIC KEY BLOCK-----
+ .
+ mDMEaxMzhBYJKwYBBAHaRw8BAQdAV1ceNGoWA+0RRijDan9Fq0oIONYkYXuz52Ln
+ /0K2rtW0InZpZG1lcmdlciBBUFQgPHRob21hc0B0Z290d2lnLmRldj6IrwQTFgoA
+ VxYhBOwoFKZQPk1lYlpku2Z0y3WxNndeBQJrEzOEGxSAAAAAAAQADm1hbnUyLDIu
+ NSsxLjEyLDAsMwIbAwULCQgHAgIiAgYVCgkICwIEFgIDAQIeBwIXgAAKCRBmdMt1
+ sTZ3XjFWAQCLSyDKxd5uqm+Z5aDjQCC4qYnHiCp0PvmjYz2dd28b/QEApQKcS8Tz
+ x+FgWgNZ41HyC8GffubEPXkrZSg+r/41pAw=
+ =rLHW
+ -----END PGP PUBLIC KEY BLOCK-----

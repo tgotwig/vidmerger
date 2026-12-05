@@ -1,0 +1,21 @@
+Package: vidmerger
+Architecture: amd64
+Version: 0.4.4-1
+Priority: optional
+Section: video
+Maintainer: Thomas Gotwig <thomas@tgotwig.dev>
+Installed-Size: 1997
+Depends: ffmpeg, libc6 (>= 2.34)
+Filename: pool/main/vidmerger_0.4.4-1_amd64.deb
+Size: 649388
+MD5sum: 5732c488bfca29180d160b1f20b5cfd8
+SHA1: 14513c48db20df2f6cb295e952c89dbb0412f10c
+SHA256: 607585a3e89e4ad05f540901d8b37a03255252737917051bd669735285d31bdb
+SHA512: c6cec6ff302edb2b59d3fa184ce92993b25cf6fe1e8a40c2395059f1a398f0e7427da405bd2cbe9afa82cadfa458706ad5ab3efaebf929112684fca8510e991a
+Homepage: https://github.com/tgotwig/vidmerger
+Description: A wrapper around FFmpeg which simplifies merging multiple videos and adds
+ chapters from the file names
+ vidmerger merges all videos of one format in a directory into a single file, in
+ natural file name order. Chapters are created from the file names. Before the
+ merge it can unify the frame rate and crop black bars.
+
