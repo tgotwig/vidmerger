@@ -10,6 +10,10 @@ on:
         description: "Existing release tag in the format x.y.z"
         required: true
         type: string
+      commit:
+        description: "Full SHA of the checked commit on the branch, the run stops if the branch is elsewhere"
+        required: true
+        type: string
 permissions:
   contents: write
 jobs:
@@ -24,7 +28,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag || github.ref_name }}
+          COMMIT: ${{ inputs.commit }}
         run: |
+          # All jobs check out github.sha, so a manual run only builds the commit that was checked before
+          if [ -n "$COMMIT" ] && [ "$COMMIT" != "$GITHUB_SHA" ]; then
+            echo "The run builds $GITHUB_SHA, but the checked commit is $COMMIT. Check the new commit and start again" >&2
+            exit 1
+          fi
           # A manual run builds from the branch it was started on, so that code must be the tag's version
           version=$(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}')
           if [ "$version" != "$TAG" ]; then
