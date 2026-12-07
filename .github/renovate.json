@@ -1,5 +1,17 @@
 {
   "extends": [
     ":semanticCommits"
+  ],
+  "packageRules": [
+    {
+      "description": "The .deb files are built in ubuntu:22.04 on purpose: its old glibc keeps them installable on Debian 12+ and Ubuntu 22.04+",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["ubuntu"],
+      "matchFileNames": [
+        ".github/workflows/release-linux-arm.yaml",
+        ".github/workflows/release-linux-x64.yaml"
+      ],
+      "enabled": false
+    }
   ]
 }
