@@ -122,7 +122,7 @@ jobs:
   deb:
     name: 📦 Build arm64 .deb
     runs-on: ubuntu-26.04-arm
-    # Built on the newest Ubuntu LTS. The .deb needs glibc 2.39+, so it installs on Debian 13+ and Ubuntu 24.04+
+    # Built on the newest Ubuntu LTS. The .deb needs glibc 2.39+, so it installs on Debian 13+ and Ubuntu 26.04+
     container: ubuntu:26.04
     steps:
       - uses: actions/checkout@v7
