@@ -54,6 +54,26 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-apt-oldest:
+    runs-on: ubuntu-latest
+    # The oldest supported system (glibc 2.35), so a .deb that needs a newer glibc fails here
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Vidmerger
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
+          curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources
+          apt-get update && apt-get install -y vidmerger
+      - name: Verify installation
+        run: |
+          ffmpeg -version
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-cargo:
     runs-on: ubuntu-latest
     steps:
