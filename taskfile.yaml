@@ -1,12 +1,7 @@
 version: "3"
 tasks:
-  default:
-    deps: [install, test]
-  install:
-    cmds:
-      - |
-        rustup component add clippy
-        rustup component add rustfmt
+  default: task run -- {{.CLI_ARGS}}
+  test: cargo test && cargo clippy && sh script/count-tests.sh
 
   run: cargo run -- {{.CLI_ARGS | default "data/call_merger"}} -y
   run-docker:
@@ -14,4 +9,3 @@ tasks:
       docker container run --rm -v .:/app -v vidmerger-cargo:/usr/local/cargo/registry -w /app rust:1.100.0 cargo build --release --target-dir target/docker
       docker build -f docker/Dockerfile -t vidmerger target/docker/release
       docker container run -it --rm -v ./data/call_merger:/data vidmerger
-  test: cargo test && cargo clippy && sh script/count-tests.sh
