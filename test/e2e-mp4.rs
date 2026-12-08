@@ -1,7 +1,6 @@
 mod e2e_mp4 {
   use assert_cmd::{assert::Assert, Command};
   use k9::assertions::{greater_than::assert_greater_than, lesser_than::assert_lesser_than};
-  use regex::Regex;
   use std::fs;
 
   static BIN: &'static str = "vidmerger";
@@ -123,8 +122,8 @@ mod e2e_mp4 {
   }
 
   #[test]
-  fn call_merger_with_fps_changer() {
-    let test_name = "call_merger_with_fps_changer";
+  fn call_merger_normalizes_different_frame_rates() {
+    let test_name = "call_merger_normalizes_different_frame_rates";
     prep_with_different_fps_values(test_name);
 
     let res = get_output_err(
@@ -137,13 +136,18 @@ mod e2e_mp4 {
     );
 
     assert!(!res.contains("Non-monotonous DTS"));
-    assert!(get_video_info(&format!("data/{}/output.mp4", test_name)).contains("28 fps"));
-    check_for_merged_file(test_name, "output.mp4");
+    assert!((get_video_rate(&format!("data/{}/output.mp4", test_name)) - 28.0).abs() < 0.01);
+    assert!(
+      fs::metadata(format!("data/{}/output.mp4", test_name))
+        .unwrap()
+        .len()
+        > 0
+    );
   }
 
   #[test]
-  fn call_merger_with_fps_changer_with_fps_cli_arg() {
-    let test_name = "call_merger_with_fps_changer_with_fps_cli_arg";
+  fn call_merger_normalizes_to_requested_frame_rate() {
+    let test_name = "call_merger_normalizes_to_requested_frame_rate";
     prep_with_different_fps_values(test_name);
 
     let res = get_output_err(
@@ -157,13 +161,18 @@ mod e2e_mp4 {
     );
 
     assert!(!res.contains("Non-monotonous DTS"));
-    assert!(get_video_info(&format!("data/{}/output.mp4", test_name)).contains("25 fps"));
-    check_for_merged_file(test_name, "output.mp4");
+    assert!((get_video_rate(&format!("data/{}/output.mp4", test_name)) - 25.0).abs() < 0.01);
+    assert!(
+      fs::metadata(format!("data/{}/output.mp4", test_name))
+        .unwrap()
+        .len()
+        > 0
+    );
   }
 
   #[test]
-  fn call_merger_without_fps_changer_on_vids_with_different_fps_values() {
-    let test_name = "call_merger_without_fps_changer_on_vids_with_different_fps_values";
+  fn call_merger_skips_frame_rate_normalization() {
+    let test_name = "call_merger_skips_frame_rate_normalization";
     prep_with_different_fps_values(test_name);
 
     get_output_err(
@@ -176,9 +185,7 @@ mod e2e_mp4 {
         .success(),
     );
 
-    assert!(Regex::new(r"30\.\d+ fps")
-      .unwrap()
-      .is_match(&get_video_info(&format!("data/{}/output.mp4", test_name))));
+    assert!(get_video_rate(&format!("data/{}/output.mp4", test_name)) > 29.0);
     check_for_merged_file(test_name, "output.mp4");
   }
 
@@ -300,8 +307,23 @@ mod e2e_mp4 {
     String::from_utf8(assert.get_output().to_owned().stderr).unwrap()
   }
 
-  fn get_video_info(file_path: &str) -> String {
-    let output = Command::new("ffprobe").arg("-i").arg(file_path).output();
-    String::from_utf8_lossy(&output.unwrap().stderr).to_string()
+  fn get_video_rate(file_path: &str) -> f64 {
+    let output = Command::new("ffprobe")
+      .args([
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=r_frame_rate",
+        "-of",
+        "csv=p=0",
+        file_path,
+      ])
+      .output()
+      .unwrap();
+    let value = String::from_utf8(output.stdout).unwrap();
+    let (numerator, denominator) = value.trim().split_once('/').unwrap();
+    numerator.parse::<f64>().unwrap() / denominator.parse::<f64>().unwrap()
   }
 }

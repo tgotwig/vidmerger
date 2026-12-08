@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Frame-rate normalization now runs in the merger's conversion pass, avoiding a separate re-encode before merge preparation.
+
 ## 🎉 [0.4.4] - 2026-12-04
 
 ### Changed

@@ -4,11 +4,9 @@ use crate::helper::progress_helper::ProgressBar;
 use crate::helper::str_helper::blue;
 use clap::ArgMatches;
 use lazy_static::lazy_static;
-use path_slash::PathBufExt;
 use std::{
   collections::BTreeMap,
-  io::{BufRead, BufReader, Error, Read},
-  path::PathBuf,
+  io::{BufRead, BufReader, Read},
   process::{Child, Command, Output, Stdio},
   sync::OnceLock,
 };
@@ -152,10 +150,11 @@ pub fn hevc_encoder() -> &'static str {
 
 /// The video settings of one converted input: the `(width, height)` it is scaled to (if any),
 /// and which secondary video streams are copied (their index among the video streams, starting at 1).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct VideoTarget {
   pub size: Option<(u32, u32)>,
   pub keep_video_streams: Vec<usize>,
+  pub frame_rate: Option<f64>,
 }
 
 /// Converts one input to an MP4 file that is safe to merge.
@@ -363,13 +362,17 @@ fn run_convert(
   }
   args.extend(audio_maps);
   // Scale to fit inside the target size, then pad with black bars to the exact size.
+  let mut filters = Vec::new();
   if let Some((width, height)) = video.size {
-    args.extend([
-      "-filter:v:0".to_string(),
-      format!(
-        "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
-      ),
-    ]);
+    filters.push(format!(
+      "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+    ));
+  }
+  if let Some(frame_rate) = video.frame_rate {
+    filters.push(format!("fps={frame_rate}"));
+  }
+  if !filters.is_empty() {
+    args.extend(["-filter:v:0".to_string(), filters.join(",")]);
   }
   args.push("-c:v:0".to_string());
   args.push(encoder.to_string());
@@ -506,57 +509,6 @@ pub fn video_frame_count(file: &str) -> Option<u64> {
     .trim()
     .parse::<u64>()
     .ok()
-}
-
-/// Runs `ffmpeg -i <file>` and returns its output. FFmpeg prints stream info to stderr.
-/// Returns `Err` if FFmpeg cannot be started. Panics if the path is not valid UTF-8.
-pub fn run_ffmpeg_info_command(file_to_merge: &PathBuf) -> Result<Output, Error> {
-  Command::new("ffmpeg")
-    .args(["-i", &file_to_merge.to_slash().unwrap()])
-    .output()
-}
-
-/// Changes the frame rate of `file_to_merge` to `fps_goal` and writes the result to
-/// `new_file_location`. Returns the new file's path. In normal (non-verbose) mode it panics if
-/// FFmpeg fails. In verbose mode it prints FFmpeg's result and returns the path even on failure.
-pub fn adjust_fps_by_ffmpeg(
-  file_to_merge: PathBuf,
-  fps_goal: &f32,
-  new_file_location: PathBuf,
-) -> PathBuf {
-  let input = file_to_merge.to_str().unwrap();
-  let fps = fps_goal.to_string();
-  let output = new_file_location.to_str().unwrap();
-  let mut args = vec!["-i", input, "-r", fps.as_str()];
-
-  // Print the command without the progress flags, so the log line stays short.
-  let shown: Vec<&str> = args.iter().copied().chain([output]).collect();
-  println!(
-    "🚀 Start FPS Changer, calling: {}",
-    blue(describe("ffmpeg", &shown))
-  );
-
-  if verbose() {
-    args.push(output);
-    let res = spawn_command("ffmpeg", &args, false)
-      .unwrap()
-      .wait_with_output()
-      .unwrap();
-    println!("{res:?}");
-  } else {
-    args.extend(PROGRESS_ARGS);
-    args.push(output);
-    let total_seconds = get_media_seconds(input).unwrap_or(0.0);
-    let res = run_with_progress(&args, "Changing FPS", total_seconds);
-    if !res.status.success() {
-      panic!(
-        "❌ FPS change failed (exit code: {:?}):{}",
-        res.status.code(),
-        String::from_utf8_lossy(&res.stderr)
-      );
-    }
-  }
-  new_file_location
 }
 
 /// One stream reported by ffprobe. `sample_rate` and `channels` are only set for audio.
@@ -925,10 +877,7 @@ mod tests {
 mod test_ffmpeg_integration {
   use super::AudioProfile;
   use super::VideoTarget;
-  use super::{
-    adjust_fps_by_ffmpeg, convert_for_merge, get_media_seconds, merge, probe_streams,
-    run_ffmpeg_info_command, video_frame_count,
-  };
+  use super::{convert_for_merge, get_media_seconds, merge, probe_streams, video_frame_count};
   use std::path::{Path, PathBuf};
   use std::process::Command;
 
@@ -975,18 +924,6 @@ mod test_ffmpeg_integration {
     }
     let status = cmd.arg(path).status().expect("ffmpeg must be installed");
     assert!(status.success(), "failed to create test clip");
-  }
-
-  #[test]
-  fn run_ffmpeg_info_command_reports_stream_info() {
-    let dir = TempDir::new("info");
-    let clip = dir.path("clip.mp4");
-    make_clip(&clip, false);
-
-    let output = run_ffmpeg_info_command(&clip).unwrap();
-    let info = String::from_utf8_lossy(&output.stderr);
-    assert!(info.contains("Video:"), "no video stream in: {info}");
-    assert!(info.contains("25 fps"), "wrong fps in: {info}");
   }
 
   #[test]
@@ -1045,6 +982,7 @@ mod test_ffmpeg_integration {
       VideoTarget {
         size: None,
         keep_video_streams: vec![],
+        frame_rate: None,
       },
     );
     assert!(
@@ -1077,6 +1015,7 @@ mod test_ffmpeg_integration {
       VideoTarget {
         size: Some((160, 240)),
         keep_video_streams: vec![],
+        frame_rate: None,
       },
     );
     assert!(
@@ -1132,6 +1071,7 @@ mod test_ffmpeg_integration {
       VideoTarget {
         size: None,
         keep_video_streams: vec![1],
+        frame_rate: None,
       },
     );
     assert!(
@@ -1189,6 +1129,7 @@ mod test_ffmpeg_integration {
       VideoTarget {
         size: None,
         keep_video_streams: vec![1],
+        frame_rate: None,
       },
     );
     assert!(
@@ -1208,18 +1149,6 @@ mod test_ffmpeg_integration {
       cover.attached_pic,
       "the BMP cover lost its attached_pic flag"
     );
-  }
-
-  /// Creates a 1-second 160x120 video at `fps` frames per second, without audio.
-  fn make_clip_with_fps(path: &Path, fps: u32) {
-    let status = Command::new("ffmpeg")
-      .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
-      .arg(format!("testsrc=d=1:s=160x120:r={fps}"))
-      .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
-      .arg(path)
-      .status()
-      .expect("ffmpeg must be installed");
-    assert!(status.success(), "failed to create test clip");
   }
 
   #[test]
@@ -1266,21 +1195,6 @@ mod test_ffmpeg_integration {
   }
 
   #[test]
-  fn adjust_fps_by_ffmpeg_changes_the_frame_rate() {
-    let dir = TempDir::new("fps");
-    let input = dir.path("30fps.mp4");
-    let output = dir.path("25fps.mp4");
-    make_clip_with_fps(&input, 30);
-
-    let written = adjust_fps_by_ffmpeg(input.clone(), &25.0, output.clone());
-    assert_eq!(written, output);
-
-    let info = run_ffmpeg_info_command(&output).unwrap();
-    let text = String::from_utf8_lossy(&info.stderr);
-    assert!(text.contains("25 fps"), "expected 25 fps in: {text}");
-  }
-
-  #[test]
   fn convert_for_merge_adds_silence_when_input_has_no_audio() {
     let dir = TempDir::new("silent");
     let input = dir.path("video-only.mp4");
@@ -1301,6 +1215,7 @@ mod test_ffmpeg_integration {
       VideoTarget {
         size: None,
         keep_video_streams: vec![],
+        frame_rate: None,
       },
     );
     assert!(

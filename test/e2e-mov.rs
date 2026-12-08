@@ -81,8 +81,8 @@ mod e2e_mov {
   }
 
   #[test]
-  fn call_merger_with_fps_changer_mov() {
-    let test_name = "call_merger_with_fps_changer_mov";
+  fn call_merger_normalizes_frame_rate_mov() {
+    let test_name = "call_merger_normalizes_frame_rate_mov";
     prep_with_mov(test_name);
 
     let res = get_output_err(

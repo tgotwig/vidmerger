@@ -77,15 +77,6 @@ pub fn create_tmp_dir() -> PathBuf {
   dir
 }
 
-/// Creates the `fps_changer` subfolder inside `base_path` and returns its path.
-/// Returns `Err` if the folder cannot be created.
-pub fn create_dir_for_fps_changer(base_path: &Path) -> io::Result<PathBuf> {
-  let mut new_path = base_path.to_path_buf();
-  new_path.push("fps_changer");
-  fs::create_dir_all(&new_path)?;
-  Ok(new_path)
-}
-
 /// Writes `buf` to the file at `path`, replacing any existing content. Returns `path`.
 /// Panics if the file cannot be created or written.
 pub fn create(path: &PathBuf, buf: String) -> &PathBuf {
@@ -387,14 +378,6 @@ mod test_io_integration {
     assert!(path.is_dir());
     assert!(path.starts_with(temp_dir()));
     let _ = fs::remove_dir_all(&path);
-  }
-
-  #[test]
-  fn create_dir_for_fps_changer_makes_the_subfolder() {
-    let dir = TempDir::new("fps-dir");
-    let created = create_dir_for_fps_changer(&dir.0).unwrap();
-    assert_eq!(created, dir.0.join("fps_changer"));
-    assert!(created.is_dir());
   }
 
   #[test]

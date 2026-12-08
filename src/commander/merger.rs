@@ -1,5 +1,6 @@
 use crate::commander::_cmd::{self, AudioProfile, MediaStream, VideoTarget};
 use crate::commander::cropper;
+use crate::commander::fps_reader::get_fps;
 use crate::helper::str_helper::blue;
 use crate::helper::str_helper::gen_input_file_content_for_ffmpeg;
 use std::fs::{self, File};
@@ -9,7 +10,7 @@ use std::process::Output;
 use std::str;
 
 /// What happens to one input before the merge.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Clone)]
 enum InputAction {
   /// Use the file as it is (stream copy).
   Copy,
@@ -19,7 +20,7 @@ enum InputAction {
 
 /// The shared audio profile, the one video codec used for every converted input, and one action
 /// per input (same order as the inputs).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 struct MergePlan {
   profile: Option<AudioProfile>,
   /// `true` when every input is HEVC and the OS has a hardware HEVC encoder. Otherwise H.264.
@@ -39,6 +40,16 @@ struct MergePlan {
   audio_tracks: Vec<usize>,
   /// How many audio tracks every converted input gets. Inputs with fewer get silent tracks.
   target_audio_tracks: usize,
+  /// The frame rate used for every converted primary video stream.
+  frame_rate: Option<f64>,
+}
+
+/// Controls automatic and user-requested frame-rate normalization.
+pub struct FrameRateSettings {
+  /// User-requested output frame rate, if `--fps` was set.
+  pub requested: Option<f64>,
+  /// Whether automatic normalization is enabled.
+  pub normalize: bool,
 }
 
 /// The audio settings of the first audio stream found in any input, or `None` if no input has audio.
@@ -251,7 +262,54 @@ fn plan_merge(
     keep_video_streams,
     audio_tracks,
     target_audio_tracks,
+    frame_rate: None,
   }
+}
+
+/// Chooses the lowest input frame rate when at least two known rates differ.
+fn common_target_frame_rate(frame_rates: &[Option<f64>]) -> Option<f64> {
+  let mut rates: Vec<f64> = frame_rates.iter().flatten().copied().collect();
+  rates.sort_by(f64::total_cmp);
+  rates.dedup_by(|a, b| (*a - *b).abs() < 0.000_001);
+  (rates.len() > 1).then(|| rates[0])
+}
+
+/// Adds frame-rate normalization to a merge plan without making another conversion pass.
+fn apply_frame_rate_plan(
+  plan: &mut MergePlan,
+  frame_rates: &[Option<f64>],
+  target: Option<f64>,
+  codec_safe_to_mix: bool,
+) {
+  let Some(target) = target else {
+    return;
+  };
+  plan.frame_rate = Some(target);
+  let needs_conversion: Vec<bool> = frame_rates
+    .iter()
+    .map(|rate| rate.is_some_and(|rate| (rate - target).abs() >= 0.000_001))
+    .collect();
+  if !needs_conversion.iter().any(|needs| *needs) {
+    return;
+  }
+  let convert_all = !codec_safe_to_mix
+    || plan
+      .actions
+      .iter()
+      .any(|action| matches!(action, InputAction::Convert { .. }));
+  plan.actions = plan
+    .actions
+    .iter()
+    .zip(needs_conversion)
+    .map(
+      |(action, needs_conversion)| match (action, needs_conversion, convert_all) {
+        (InputAction::Copy, true, _) | (InputAction::Copy, false, true) => InputAction::Convert {
+          silent_audio: false,
+        },
+        (action, _, _) => action.clone(),
+      },
+    )
+    .collect();
 }
 
 /// Merges the inputs into `output`. Inputs are assumed to share one video codec (all H.264 or
@@ -263,6 +321,7 @@ pub fn merge(
   cropped: Vec<bool>,
   file_format: &str,
   tmp_dir: PathBuf,
+  frame_rate: FrameRateSettings,
 ) {
   // Probe every input once. The plan decides which inputs can be copied as they are.
   let probes: Vec<Vec<MediaStream>> = files_to_merge_as_strings
@@ -311,8 +370,44 @@ pub fn merge(
     .iter()
     .map(|path| cropper::frame_size(path))
     .collect();
+  let frame_rates: Vec<Option<f64>> = if frame_rate.normalize {
+    files_to_merge_as_strings
+      .iter()
+      .zip(&probes)
+      .map(|(path, streams)| {
+        if !streams.iter().any(|stream| stream.kind == "video") {
+          return None;
+        }
+        match get_fps(path) {
+          Ok(rate) => Some(rate),
+          Err(error) => panic!("❌ Reading frame rate for {path} failed: {error}"),
+        }
+      })
+      .collect()
+  } else {
+    vec![None; files_to_merge_as_strings.len()]
+  };
+  let target_frame_rate = if frame_rate.normalize {
+    frame_rate
+      .requested
+      .or_else(|| common_target_frame_rate(&frame_rates))
+  } else {
+    None
+  };
   // First try: copy inputs that already fit and convert the rest.
-  let plan = plan_merge(&probes, &sizes, &cropped, file_format, false);
+  let mut plan = plan_merge(&probes, &sizes, &cropped, file_format, false);
+  let codec_safe_to_mix = probes.iter().all(|streams| {
+    streams
+      .iter()
+      .find(|stream| stream.kind == "video")
+      .is_some_and(|stream| stream.codec == "h264")
+  }) || plan.hevc;
+  apply_frame_rate_plan(
+    &mut plan,
+    &frame_rates,
+    target_frame_rate,
+    codec_safe_to_mix,
+  );
   let mut res = run_plan(
     &plan,
     &inputs_with_durations,
@@ -327,7 +422,13 @@ pub fn merge(
   // stream in a .mov). Convert every input to the shared profile and merge once more.
   if !res.status.success() && is_unsupported_stream_error(&res.stderr) {
     println!("⚠️  Unsupported stream found, converting every input and retrying the merge");
-    let plan = plan_merge(&probes, &sizes, &cropped, file_format, true);
+    let mut plan = plan_merge(&probes, &sizes, &cropped, file_format, true);
+    apply_frame_rate_plan(
+      &mut plan,
+      &frame_rates,
+      target_frame_rate,
+      codec_safe_to_mix,
+    );
     res = run_plan(
       &plan,
       &inputs_with_durations,
@@ -403,6 +504,7 @@ fn run_plan(
       attached_covers: plan.attached_covers.clone(),
       audio_tracks: plan.audio_tracks.clone(),
       target_audio_tracks: plan.target_audio_tracks,
+      frame_rate: plan.frame_rate,
       actions: plan
         .actions
         .iter()
@@ -469,6 +571,7 @@ fn convert_inputs(
           VideoTarget {
             size: plan.video_size[index],
             keep_video_streams: plan.keep_video_streams.clone(),
+            frame_rate: plan.frame_rate.filter(|_| plan.video_size[index].is_some()),
           },
         );
         if !res.status.success() {
@@ -577,6 +680,36 @@ mod test_plan_merge {
     audio("aac", 48_000, 2)
   }
 
+  #[test]
+  fn frame_rate_plan_uses_lowest_rate_when_inputs_differ() {
+    assert_eq!(
+      super::common_target_frame_rate(&[Some(30.0), Some(25.0)]),
+      Some(25.0)
+    );
+  }
+
+  #[test]
+  fn frame_rate_plan_only_converts_inputs_that_need_the_rate() {
+    let probes = vec![
+      vec![video(), aac_stereo_48k()],
+      vec![video(), aac_stereo_48k()],
+    ];
+    let mut plan = plan_merge(&probes, false);
+
+    super::apply_frame_rate_plan(&mut plan, &[Some(30.0), Some(25.0)], Some(25.0), true);
+
+    assert_eq!(plan.frame_rate, Some(25.0));
+    assert_eq!(
+      plan.actions,
+      vec![
+        InputAction::Convert {
+          silent_audio: false
+        },
+        InputAction::Copy
+      ]
+    );
+  }
+
   const STEREO_48K: AudioProfile = AudioProfile {
     sample_rate: 48_000,
     channels: 2,
@@ -596,6 +729,7 @@ mod test_plan_merge {
         actions: vec![InputAction::Copy, InputAction::Copy],
         video_size: vec![None, None],
         keep_video_streams: vec![],
+        frame_rate: None,
         attached_covers: vec![],
         audio_tracks: vec![1, 1],
         target_audio_tracks: 1,
@@ -704,6 +838,7 @@ mod test_plan_merge {
         actions: vec![InputAction::Copy, InputAction::Copy],
         video_size: vec![None, None],
         keep_video_streams: vec![],
+        frame_rate: None,
         attached_covers: vec![],
         audio_tracks: vec![0, 0],
         target_audio_tracks: 0,
@@ -1266,6 +1401,7 @@ mod test_merge_integration {
       actions: vec![InputAction::Convert { silent_audio: true }],
       video_size: vec![None],
       keep_video_streams: vec![],
+      frame_rate: None,
       attached_covers: vec![],
       audio_tracks: vec![0],
       target_audio_tracks: 1,
@@ -1311,6 +1447,7 @@ mod test_merge_integration {
       ],
       video_size: vec![None, None],
       keep_video_streams: vec![],
+      frame_rate: None,
       attached_covers: vec![],
       audio_tracks: vec![0, 0],
       target_audio_tracks: 1,
@@ -1489,6 +1626,7 @@ mod test_merge_integration {
       attached_covers: vec![],
       audio_tracks: vec![1, 2],
       target_audio_tracks: 2,
+      frame_rate: None,
     };
     let files = [
       one_track.to_str().unwrap().to_string(),

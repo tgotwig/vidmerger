@@ -24,16 +24,8 @@ fn command() -> Command {
         .after_help(concat!(
             "Workflow:\n",
             "  Video A ─┐\n",
-            "           ├─> Vidmerger ─┬─ no FPS mismatch ─────────────┐\n",
-            "  Video B ─┘              └─ FPS mismatch -> FPS changer ─┤\n",
-            "                                                          ↓\n",
-            "                                                    (( A+B_SAME_FPS ))\n",
-            "                                                          ├─ black bars detected ─> Cropper ─┐\n",
-            "                                                          └─ no black bars detected ─────────┤\n",
-            "                                                                                             ↓\n",
-            "                                                                                          Merger\n",
-            "                                                                                             ↓\n",
-            "                                                                                  A+B+Chapters\n",
+            "           ├─> Vidmerger ─> Cropper ─> Merger (with FPS normalization) ─> A+B+Chapters\n",
+            "  Video B ─┘\n",
         ))
         .arg(Arg::new("TARGET_DIR")
             .help("Sets the input file to use")
@@ -48,7 +40,7 @@ fn command() -> Command {
         )
         .arg(Arg::new("fps")
             .long("fps")
-            .help("Generates videos inside a temporary folder with this fps value and merges them")
+            .help("Normalizes video to this fps while preparing the merge")
             .num_args(1)
         )
         .arg(Arg::new("shutdown")
@@ -58,7 +50,7 @@ fn command() -> Command {
         )
         .arg(Arg::new("skip-fps-changer")
             .long("skip-fps-changer")
-            .help("Skips the fps changer")
+            .help("Skips automatic frame-rate normalization")
             .action(ArgAction::SetTrue)
         )
         .arg(Arg::new("skip-cropper")
@@ -94,9 +86,7 @@ mod tests {
     let help = command().render_help().to_string();
 
     assert!(help.contains("Workflow:"));
-    assert!(help.contains("no FPS mismatch"));
-    assert!(help.contains("FPS mismatch -> FPS changer"));
-    assert!(help.contains("A+B_SAME_FPS"));
+    assert!(help.contains("FPS normalization"));
     assert!(help.contains("A+B+Chapters"));
   }
 }

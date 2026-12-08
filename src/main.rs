@@ -3,7 +3,6 @@ mod cli;
 mod commander;
 mod helper;
 use crate::commander::cropper::crop_black_bars;
-use crate::commander::fps_changer::change_fps;
 use crate::commander::selector::select;
 use crate::helper::str_helper::blue;
 use crate::helper::str_helper::create_order_of_merging;
@@ -43,7 +42,7 @@ fn main() -> Result<(), Error> {
         .unwrap_or("3g2,3gp,aac,ac3,alac,amr,ape,au,avi,awb,dts,f4a,f4b,f4p,f4v,flac,flv,m4a,m4b,m4p,m4r,m4v,mkv,mov,mp2,mp3,mp4,mpeg,mpg,oga,ogg,ogm,ogv,ogx,opus,pcm,spx,wav,webm,wma,wmv")
         .to_string();
   let should_shutdown = matches.get_flag("shutdown");
-  let skip_fps_changer = matches.get_flag("skip-fps-changer");
+  let skip_frame_rate_normalization = matches.get_flag("skip-fps-changer");
   let skip_cropper = matches.get_flag("skip-cropper");
   let skip_cleanup = matches.get_flag("skip-cleanup");
   let yes = matches.get_flag("yes");
@@ -59,8 +58,7 @@ fn main() -> Result<(), Error> {
 
     remove_file(&ffmpeg_output_file)?;
 
-    let (files_to_merge, mut files_to_merge_as_strings, mut ffmpeg_input_content) =
-      select(&file_format);
+    let (_, mut files_to_merge_as_strings, mut ffmpeg_input_content) = select(&file_format);
 
     if !ffmpeg_input_content.is_empty() {
       print!("\n📜 Order of merging:\n");
@@ -75,10 +73,7 @@ fn main() -> Result<(), Error> {
         blue(tmp_dir.to_slash().unwrap())
       );
 
-      if !skip_fps_changer {
-        (_, files_to_merge_as_strings, ffmpeg_input_content) =
-          change_fps(files_to_merge, &tmp_dir, fps_from_cli);
-      }
+      let fps_from_cli = (fps_from_cli != 0.0).then_some(f64::from(fps_from_cli));
 
       // Which inputs the cropper wrote. Those are already in the merge format (see `merge`).
       let mut cropped_inputs = vec![false; files_to_merge_as_strings.len()];
@@ -108,6 +103,10 @@ fn main() -> Result<(), Error> {
         cropped_inputs,
         &file_format,
         tmp_dir,
+        commander::merger::FrameRateSettings {
+          requested: fps_from_cli,
+          normalize: !skip_frame_rate_normalization,
+        },
       );
 
       // Clean up only after the output file exists. `merge` panics on failure, so a failed run
