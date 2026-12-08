@@ -142,8 +142,7 @@ If you see anything to improve, just create an [issue](https://github.com/tgotwi
 
 ## 🧪 Tests
 
-- For major tests: `task test`
-- For linting tests: `task lint`
+For major and linting tests, as well as counting: `task test`
 
 ## 🌟 Style guide
 
