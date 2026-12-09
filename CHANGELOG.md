@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--scan` lists the temporary folders of Vidmerger with the disk space each one uses, and the total at the end (#170). It needs neither FFmpeg nor a target folder. Useful after `--skip-cleanup` or a failed run.
+
+### Changed
+
+- Temporary folders are now named `vidmerger-run-<id>`, so `--scan` can tell them apart from folders of other programs. Older folders are still found by the files Vidmerger writes into them.
+
 ## 🎉 [0.4.4] - 2026-12-04
 
 ### Changed
