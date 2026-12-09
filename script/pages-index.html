@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>vidmerger APT, DNF and pacman repositories</title>
+  <title>vidmerger APK, APT, DNF and pacman repositories</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
     pre { background: #f4f4f4; padding: 1rem; overflow-x: auto; }
@@ -11,11 +11,17 @@
   </style>
 </head>
 <body>
-  <h1>📼 vidmerger APT, DNF and pacman repositories</h1>
+  <h1>📼 vidmerger APK, APT, DNF and pacman repositories</h1>
   <p>
     <a href="https://github.com/tgotwig/vidmerger">vidmerger</a> merges videos with FFmpeg and adds chapters from the file names.
-    APT and DNF have it for amd64 and arm64, pacman for x86_64.
+    APK, APT and DNF have it for amd64 (x86_64) and arm64 (aarch64), pacman for x86_64.
   </p>
+  <h2>🏔️ APK: Alpine Linux 3.22+</h2>
+  <p>Run as root. FFmpeg comes from the <code>community</code> repository, which is on by default.</p>
+  <pre>wget -qO /etc/apk/keys/vidmerger.rsa.pub https://tgotwig.github.io/vidmerger/vidmerger.rsa.pub
+echo https://tgotwig.github.io/vidmerger/alpine >> /etc/apk/repositories
+apk add vidmerger</pre>
+  <p>Updates then come with <code>apk upgrade</code>.</p>
   <h2>🐧 APT: Debian 13+ and Ubuntu 26.04+</h2>
   <pre>sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources
 sudo apt update && sudo apt install vidmerger</pre>

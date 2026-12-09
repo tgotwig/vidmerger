@@ -139,6 +139,36 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish --locked
 
+  package-apk:
+    name: 🏔️ Build ${{ matrix.arch }} APK package
+    needs: prepare
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # JavaScript actions like checkout don't run in Alpine containers on arm64 runners,
+      # so only the build runs in one. It builds the tag's source archive, see script/apk-package.sh
+      - name: 🧑‍🔧 Build .apk
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: docker run --rm -v "$PWD:/src" -w /src alpine:latest sh script/apk-package.sh "$TAG"
+
+      # The APK, APT, DNF and Pacman job below downloads it from here
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-apk-${{ matrix.arch }}
+          path: target/apk
+          if-no-files-found: error
+
   package-arch:
     name: 🏹 Build x86_64 pacman package
     needs: prepare
@@ -157,7 +187,7 @@ jobs:
           pacman -Syu --noconfirm
           sh script/arch-package.sh "$TAG"
 
-      # The APT, DNF and Pacman job below downloads it from here
+      # The APK, APT, DNF and Pacman job below downloads it from here
       - uses: actions/upload-artifact@v7
         with:
           name: package-arch-x86_64
@@ -165,9 +195,10 @@ jobs:
           if-no-files-found: error
 
   release-linux-repos:
-    name: 📦 Release on APT, DNF and Pacman (GitHub Pages)
-    # The .deb and .rpm files come from the package jobs of both Linux workflows, the pacman package from package-arch
-    needs: [release-linux-arm, release-linux-x64, package-arch]
+    name: 📦 Release on APK, APT, DNF and Pacman (GitHub Pages)
+    # The .apk files come from package-apk, the .deb and .rpm files from the package jobs of both Linux workflows,
+    # the pacman package from package-arch
+    needs: [package-apk, release-linux-arm, release-linux-x64, package-arch]
     runs-on: ubuntu-latest
     # One at a time, so each run clones the gh-pages commit of the run before it
     concurrency:
@@ -192,14 +223,20 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/package
 
-      - name: 🚀 Upload .deb, .rpm and pacman files to the release
+      - name: 🚀 Upload .apk, .deb, .rpm and pacman files to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-          for file in "$RUNNER_TEMP"/package/debian/*.deb "$RUNNER_TEMP"/package/generate-rpm/*.rpm "$RUNNER_TEMP"/package/*.pkg.tar.zst; do
+          # The .apk files of both architectures have the same name, so the release gets copies with the architecture in it
+          mkdir -p "$RUNNER_TEMP/apk-assets"
+          for file in "$RUNNER_TEMP"/package/alpine/*/*.apk; do
+            arch=$(basename "$(dirname "$file")")
+            cp "$file" "$RUNNER_TEMP/apk-assets/$(basename "$file" .apk)-$arch.apk"
+          done
+          for file in "$RUNNER_TEMP"/apk-assets/*.apk "$RUNNER_TEMP"/package/debian/*.deb "$RUNNER_TEMP"/package/generate-rpm/*.rpm "$RUNNER_TEMP"/package/*.pkg.tar.zst; do
             if printf '%s\n' "$existing" | grep -qx "$(basename "$file")"; then
               echo "$(basename "$file") already on release, reusing it"
             else
@@ -221,8 +258,11 @@ jobs:
             git -C "$site" remote add origin "$url"
           fi
 
-      - name: 🔏 Build and sign the APT, DNF and pacman repositories
+      - name: 🔏 Build and sign the APK, APT, DNF and pacman repositories
         env:
+          # From = abuild (an RSA key made only for this repository with abuild-keygen), for = vidmerger, scope = APK.
+          # Alpine signs with RSA instead of GPG, so the APK repository has its own key.
+          ABUILD_VIDMERGER_APK_SECRET: ${{ secrets.ABUILD_VIDMERGER_APK_SECRET }}
           # From = GPG (a key made only for these repositories), for = vidmerger, scope = APT.
           # The same key signs the DNF and pacman repositories.
           GPG_VIDMERGER_APT_SECRET: ${{ secrets.GPG_VIDMERGER_APT_SECRET }}
@@ -231,9 +271,15 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils createrepo-c
           site="$RUNNER_TEMP/site"
           mkdir -p "$site/pool/main" "$site/rpm/packages" "$site/arch/x86_64"
+          for dir in "$RUNNER_TEMP"/package/alpine/*/; do
+            mkdir -p "$site/alpine/$(basename "$dir")"
+            cp --update=none "$dir"*.apk "$site/alpine/$(basename "$dir")/"
+          done
           cp --update=none "$RUNNER_TEMP"/package/debian/*.deb "$site/pool/main/"
           cp --update=none "$RUNNER_TEMP"/package/generate-rpm/*.rpm "$site/rpm/packages/"
           cp --update=none "$RUNNER_TEMP"/package/*.pkg.tar.zst "$site/arch/x86_64/"
+          (umask 077 && printf '%s\n' "$ABUILD_VIDMERGER_APK_SECRET" > "$RUNNER_TEMP/vidmerger.rsa")
+          sh script/apk-repo.sh "$site" "$RUNNER_TEMP/vidmerger.rsa"
           printf '%s\n' "$GPG_VIDMERGER_APT_SECRET" | gpg --batch --import
           sh script/apt-repo.sh "$site"
           sh script/rpm-repo.sh "$site"
@@ -251,10 +297,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then
-            echo "APT, DNF and pacman repositories already have $TAG, nothing to push"
+            echo "APK, APT, DNF and pacman repositories already have $TAG, nothing to push"
             exit 0
           fi
-          git commit -m "ci: publish $TAG on apt, dnf and pacman"
+          git commit -m "ci: publish $TAG on apk, apt, dnf and pacman"
           git push origin gh-pages
 
       # A push with GITHUB_TOKEN does not start a Pages build, so the site is deployed here.
