@@ -29,7 +29,7 @@ mod e2e {
   fn call_merger_without_args() {
     let res = get_output_err(Command::cargo_bin(BIN).unwrap().assert().failure());
 
-    assert!(Regex::new(r"vidmerger(\.exe)? \[OPTIONS] \[TARGET_DIR]")
+    assert!(Regex::new(r"vidmerger(\.exe)? \[OPTIONS] <TARGET_DIR>")
       .unwrap()
       .is_match(&res));
   }
@@ -63,47 +63,6 @@ mod e2e {
       .stderr(format!(
         "❌ ffmpeg is not available. Please install it first.\n"
       ));
-  }
-
-  /// Runs `vidmerger --scan` with `tmp` as the system temp folder, without ffmpeg in the PATH.
-  fn scan_in(tmp: &std::path::Path) -> Assert {
-    Command::cargo_bin(BIN)
-      .unwrap()
-      .arg("--scan")
-      .env_clear()
-      .env("TMPDIR", tmp)
-      .env("TMP", tmp)
-      .env("TEMP", tmp)
-      .assert()
-  }
-
-  #[test]
-  fn call_merger_with_scan_lists_temporary_folders_and_their_size() {
-    let tmp = std::env::current_dir().unwrap().join("data/scan-list");
-    let run = tmp.join("vidmerger-run-aaaaaaaa");
-    fs::create_dir_all(run.join("cropper")).unwrap();
-    fs::write(run.join("cropper").join("clip.mp4"), vec![0u8; 1500]).unwrap();
-    fs::create_dir_all(tmp.join("not-from-vidmerger")).unwrap();
-
-    let res = get_output(scan_in(&tmp).success());
-
-    assert!(res.contains("scan-list/vidmerger-run-aaaaaaaa"), "{res}");
-    assert!(res.contains("1.5 KB"), "{res}");
-    assert!(!res.contains("not-from-vidmerger"), "{res}");
-    assert!(res.ends_with("💾 Total: 1.5 KB in 1 folder\n"), "{res}");
-  }
-
-  #[test]
-  fn call_merger_with_scan_says_when_there_are_no_temporary_files() {
-    let tmp = std::env::current_dir().unwrap().join("data/scan-empty");
-    fs::create_dir_all(&tmp).unwrap();
-
-    let res = get_output(scan_in(&tmp).success());
-
-    assert!(
-      res.starts_with("✨ No Vidmerger temporary files in"),
-      "{res}"
-    );
   }
 
   #[cfg(unix)]

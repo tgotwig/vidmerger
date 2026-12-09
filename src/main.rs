@@ -16,15 +16,12 @@ use helper::io_helper::output_is_ready;
 use helper::io_helper::remove_file;
 use helper::io_helper::shutdown;
 use helper::io_helper::wait_for_enter_or_esc_key;
-use helper::scan_helper::scan_report;
 use helper::str_helper::split;
 use lazy_static::lazy_static;
 use path_slash::PathExt;
-use std::env;
 use std::fs;
 use std::io::Error;
 use std::path::Path;
-use std::process;
 
 lazy_static! {
   static ref MATCHES: ArgMatches = Cli::init().get_matches();
@@ -33,16 +30,6 @@ lazy_static! {
 
 fn main() -> Result<(), Error> {
   let matches = Cli::init().get_matches();
-  // The scan only reads the temp folder, so it needs neither ffmpeg nor a target folder.
-  if matches.get_flag("scan") {
-    let report = scan_report(&env::temp_dir())?;
-    print!("{}", report.text);
-    // Like `du`: show what could be measured, but fail when some files could not be read.
-    if !report.complete {
-      process::exit(1);
-    }
-    return Ok(());
-  }
   exit_when_ffmpeg_not_available();
 
   let target_dir = Path::new(
