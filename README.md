@@ -48,10 +48,10 @@ Here is the usage help of vidmerger 🤗
 ```shell
 A wrapper around ffmpeg which simplifies merging multiple videos 🎞  Everything in between the first `-` till the fill extension of the input files will be used as chapter titles 📖.
 
-Usage: vidmerger [OPTIONS] <TARGET_DIR>
+Usage: vidmerger [OPTIONS] [TARGET_DIR]
 
 Arguments:
-  <TARGET_DIR>  Sets the input file to use
+  [TARGET_DIR]  Sets the input file to use
 
 Options:
   -f, --format <format>   Specifies which formats should be merged individually, the default is 👉 3g2,3gp,aac,ac3,alac,amr,ape,au,avi,awb,dts,f4a,f4b,f4p,f4v,flac,flv,m4a,m4b,m4p,m4r,m4v,mkv,mov,mp2,mp3,mp4,mpeg,mpg,oga,ogg,ogm,ogv,ogx,opus,pcm,spx,wav,webm,wma,wmv
@@ -60,6 +60,7 @@ Options:
       --skip-fps-changer  Skips the fps changer
       --skip-cropper      Skips the cropper that removes black bars
       --skip-cleanup      Keeps the temporary files after the merge
+      --scan              Lists the temporary folders of Vidmerger and their disk usage, then exits
   -y, --yes               Skips confirmation of merge order
       --verbose           Prints detailed logs
   -h, --help              Print help
