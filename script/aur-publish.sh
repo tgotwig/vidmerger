@@ -27,7 +27,10 @@ if [ -n "$current" ] && [ "$(vercmp "$current" "$tag")" -ge 0 ]; then
   exit 0
 fi
 
-sha=$(curl -fsSL "https://github.com/tgotwig/vidmerger/archive/refs/tags/$tag.tar.gz" | sha256sum | cut -d' ' -f1)
+# Downloaded on its own first: in a pipe, a failed download would give the checksum of nothing
+archive="$work/$tag.tar.gz"
+curl -fsSL -o "$archive" "https://github.com/tgotwig/vidmerger/archive/refs/tags/$tag.tar.gz"
+sha=$(sha256sum "$archive" | cut -d' ' -f1)
 sed -e "s/^pkgver=.*/pkgver=$tag/" \
   -e "s/^pkgrel=.*/pkgrel=1/" \
   -e "s/^sha256sums=.*/sha256sums=('$sha')/" \

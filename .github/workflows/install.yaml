@@ -1,6 +1,9 @@
 name: 💿 Running installation tests
 on:
   workflow_dispatch:
+# The jobs only read the repository, some of them run downloaded install and build scripts
+permissions:
+  contents: read
 jobs:
   install-linux-arm-curl:
     runs-on: ubuntu-26.04-arm
@@ -98,6 +101,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          # makepkg runs the downloaded PKGBUILD and build scripts, so no token stays on disk
+          persist-credentials: false
       - name: Install Vidmerger
         run: |
           pacman -Syu --noconfirm --needed git
