@@ -178,23 +178,23 @@ jobs:
           fi
           docker buildx imagetools create $tags "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
 
-  deb:
-    name: 📦 Build amd64 .deb
+  package:
+    name: 📦 Build amd64 .deb and .rpm
     runs-on: ubuntu-latest
-    # Built on the newest Ubuntu LTS. The .deb needs glibc 2.39+, so it installs on Debian 13+ and Ubuntu 26.04+
+    # Built on the newest Ubuntu LTS. The packages need glibc 2.39+, so they install on Debian 13+, Ubuntu 26.04+ and Fedora 40+
     container: ubuntu:26.04
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: ⬇️ Install Rust and cargo-deb
+      - name: ⬇️ Install Rust, cargo-deb and cargo-generate-rpm
         run: |
           apt-get update
           # dpkg-dev has dpkg-shlibdeps, which cargo-deb needs to add the libc6 dependency
           apt-get install -y --no-install-recommends ca-certificates curl dpkg-dev gcc libc6-dev
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$(awk '/^rust /{print $2}' .tool-versions)"
-          "$HOME/.cargo/bin/cargo" install cargo-deb --locked
+          "$HOME/.cargo/bin/cargo" install cargo-deb cargo-generate-rpm --locked
 
       - name: 🧑‍🔧 Build .deb
         env:
@@ -207,9 +207,23 @@ jobs:
             exit 1
           fi
 
-      # The APT job in release.yaml downloads it from here
+      # Packs the binary that cargo deb built, so both packages have the same one
+      - name: 🧑‍🔧 Build .rpm
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          "$HOME/.cargo/bin/cargo" generate-rpm
+          rpm="target/generate-rpm/vidmerger-${TAG}-1.x86_64.rpm"
+          if [ ! -f "$rpm" ]; then
+            echo "Expected $rpm, found: $(ls target/generate-rpm)" >&2
+            exit 1
+          fi
+
+      # The APT and DNF job in release.yaml downloads them from here
       - uses: actions/upload-artifact@v7
         with:
-          name: deb-amd64
-          path: target/debian/*.deb
+          name: package-amd64
+          path: |
+            target/debian/*.deb
+            target/generate-rpm/*.rpm
           if-no-files-found: error
