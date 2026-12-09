@@ -24,6 +24,7 @@ use std::env;
 use std::fs;
 use std::io::Error;
 use std::path::Path;
+use std::process;
 
 lazy_static! {
   static ref MATCHES: ArgMatches = Cli::init().get_matches();
@@ -34,7 +35,12 @@ fn main() -> Result<(), Error> {
   let matches = Cli::init().get_matches();
   // The scan only reads the temp folder, so it needs neither ffmpeg nor a target folder.
   if matches.get_flag("scan") {
-    print!("{}", scan_report(&env::temp_dir())?);
+    let report = scan_report(&env::temp_dir())?;
+    print!("{}", report.text);
+    // Like `du`: show what could be measured, but fail when some files could not be read.
+    if !report.complete {
+      process::exit(1);
+    }
     return Ok(());
   }
   exit_when_ffmpeg_not_available();

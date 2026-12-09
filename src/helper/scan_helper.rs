@@ -58,23 +58,42 @@ fn has_legacy_marker(dir: &Path) -> bool {
     .any(|marker| dir.join(marker).exists())
 }
 
-/// Returns the size in bytes of all files inside `path`, including subfolders.
-/// Links are counted by their own size and not followed. Entries that cannot be read are skipped.
-pub fn dir_size(path: &Path) -> u64 {
-  let mut size = 0;
+/// The size of a folder, and whether every file in it could be read.
+#[derive(Debug, PartialEq)]
+pub struct DirSize {
+  /// Bytes of all files that could be read.
+  pub bytes: u64,
+  /// False when a folder or entry could not be read, so `bytes` is only a lower bound.
+  pub complete: bool,
+}
+
+/// Returns the size of all files inside `path`, including subfolders.
+/// Links are counted by their own size and not followed. Folders and entries that cannot be read
+/// are skipped, and then `complete` is false.
+pub fn dir_size(path: &Path) -> DirSize {
+  let mut size = DirSize {
+    bytes: 0,
+    complete: true,
+  };
   let mut pending = vec![path.to_path_buf()];
   while let Some(dir) = pending.pop() {
     let Ok(entries) = fs::read_dir(&dir) else {
+      size.complete = false;
       continue;
     };
-    for entry in entries.filter_map(|entry| entry.ok()) {
-      let Ok(metadata) = fs::symlink_metadata(entry.path()) else {
+    for entry in entries {
+      let Ok(entry_path) = entry.map(|entry| entry.path()) else {
+        size.complete = false;
+        continue;
+      };
+      let Ok(metadata) = fs::symlink_metadata(&entry_path) else {
+        size.complete = false;
         continue;
       };
       if metadata.is_dir() {
-        pending.push(entry.path());
+        pending.push(entry_path);
       } else {
-        size += metadata.len();
+        size.bytes += metadata.len();
       }
     }
   }
@@ -96,31 +115,49 @@ pub fn format_size(bytes: u64) -> String {
   format!("{value:.1} {}", UNITS[unit])
 }
 
+/// The `--scan` report and whether every size in it is complete.
+pub struct ScanReport {
+  pub text: String,
+  /// False when some files could not be read, so the marked sizes and the total are too small.
+  pub complete: bool,
+}
+
 /// Builds the `--scan` report for the temporary folders inside `base`: each folder with its size,
-/// then the total. Returns `Err` if `base` cannot be read.
-pub fn scan_report(base: &Path) -> io::Result<String> {
+/// then the total. A size that misses unreadable files is shown as `at least` with a ⚠️.
+/// Returns `Err` if `base` cannot be read.
+pub fn scan_report(base: &Path) -> io::Result<ScanReport> {
   let dirs = find_tmp_dirs(base)?;
   let base_shown = blue(base.to_slash_lossy());
   if dirs.is_empty() {
-    return Ok(format!("✨ No Vidmerger temporary files in {base_shown}\n"));
+    return Ok(ScanReport {
+      text: format!("✨ No Vidmerger temporary files in {base_shown}\n"),
+      complete: true,
+    });
   }
 
-  let sizes: Vec<u64> = dirs.iter().map(|dir| dir_size(dir)).collect();
-  let mut report = format!("🕵️  Vidmerger temporary files in {base_shown}:\n");
+  let sizes: Vec<DirSize> = dirs.iter().map(|dir| dir_size(dir)).collect();
+  let complete = sizes.iter().all(|size| size.complete);
+  let mut text = format!("🕵️  Vidmerger temporary files in {base_shown}:\n");
   for (dir, size) in dirs.iter().zip(&sizes) {
-    report += &format!(
-      "  {:>9}  {}\n",
-      format_size(*size),
+    let note = if size.complete {
+      ""
+    } else {
+      "  ⚠️ at least, some files could not be read"
+    };
+    text += &format!(
+      "  {:>9}  {}{note}\n",
+      format_size(size.bytes),
       blue(dir.to_slash_lossy())
     );
   }
   let folders = if dirs.len() == 1 { "folder" } else { "folders" };
-  report += &format!(
-    "💾 Total: {} in {} {folders}\n",
-    format_size(sizes.iter().sum()),
+  let at_least = if complete { "" } else { "at least " };
+  text += &format!(
+    "💾 Total: {at_least}{} in {} {folders}\n",
+    format_size(sizes.iter().map(|size| size.bytes).sum()),
     dirs.len()
   );
-  Ok(report)
+  Ok(ScanReport { text, complete })
 }
 
 #[cfg(test)]
@@ -234,7 +271,64 @@ mod test_scan_integration {
     fs::write(dir.0.join("a.mp4"), vec![0u8; 300]).unwrap();
     fs::create_dir(dir.0.join("cropper")).unwrap();
     fs::write(dir.0.join("cropper").join("b.mp4"), vec![0u8; 200]).unwrap();
-    assert_eq!(dir_size(&dir.0), 500);
+    assert_eq!(
+      dir_size(&dir.0),
+      DirSize {
+        bytes: 500,
+        complete: true
+      }
+    );
+  }
+
+  #[test]
+  fn dir_size_is_incomplete_for_a_missing_folder() {
+    let dir = TempDir::new("size-missing");
+    assert_eq!(
+      dir_size(&dir.0.join("nothing")),
+      DirSize {
+        bytes: 0,
+        complete: false
+      }
+    );
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn scan_report_marks_sizes_with_unreadable_folders() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = TempDir::new("unreadable");
+    let run = base.0.join("vidmerger-run-aaaaaaaa");
+    let locked = run.join("cropper");
+    fs::create_dir_all(&locked).unwrap();
+    fs::write(run.join("ffmpeg_input_file.txt"), vec![0u8; 100]).unwrap();
+    fs::write(locked.join("clip.mp4"), vec![0u8; 900]).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    // root can read the folder anyway, then there is nothing to test.
+    let readable_anyway = fs::read_dir(&locked).is_ok();
+
+    let report = scan_report(&base.0).unwrap();
+    // Unlock first, so the folder can be removed even if an assert fails.
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    if readable_anyway {
+      return;
+    }
+
+    assert!(!report.complete);
+    assert!(report.text.contains("100 B"), "{}", report.text);
+    assert!(
+      report
+        .text
+        .contains("⚠️ at least, some files could not be read"),
+      "{}",
+      report.text
+    );
+    assert!(
+      report
+        .text
+        .ends_with("💾 Total: at least 100 B in 1 folder\n"),
+      "{}",
+      report.text
+    );
   }
 
   #[test]
@@ -246,15 +340,21 @@ mod test_scan_integration {
 
     let report = scan_report(&base.0).unwrap();
 
-    assert!(report.contains("Vidmerger temporary files in"));
-    assert!(report.contains(&format!("   1.5 KB  {}", run.to_slash_lossy())));
-    assert!(report.ends_with("💾 Total: 1.5 KB in 1 folder\n"));
+    assert!(report.complete);
+    assert!(report.text.contains("Vidmerger temporary files in"));
+    assert!(report
+      .text
+      .contains(&format!("   1.5 KB  {}\n", run.to_slash_lossy())));
+    assert!(report.text.ends_with("💾 Total: 1.5 KB in 1 folder\n"));
   }
 
   #[test]
   fn scan_report_says_when_there_is_nothing() {
     let base = TempDir::new("empty");
     let report = scan_report(&base.0).unwrap();
-    assert!(report.starts_with("✨ No Vidmerger temporary files in"));
+    assert!(report.complete);
+    assert!(report
+      .text
+      .starts_with("✨ No Vidmerger temporary files in"));
   }
 }
