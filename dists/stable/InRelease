@@ -4,7 +4,7 @@ Hash: SHA512
 Architectures: amd64 arm64
 Codename: stable
 Components: main
-Date: Wed, 09 Dec 2026 23:05:04 +0000
+Date: Wed, 09 Dec 2026 23:06:43 +0000
 Description: vidmerger from https://github.com/tgotwig/vidmerger
 Label: vidmerger
 Origin: vidmerger
@@ -31,8 +31,8 @@ SHA512:
  913bafb11ab506f7d6dd30b4e6bd6e326e630d66b550c3cf018c3d6b6a6a6fe07596dcf6f665061392af31ee0d9e7b75f7ec9985a7b2de5c4e7c4968d6b04010              620 main/binary-arm64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQTsKBSmUD5NZWJaZLtmdMt1sTZ3XgUCaxneoAAKCRBmdMt1sTZ3
-XhPrAP4q36uVwd03ve3WMpb6wgPfTGHvqgr3vNJTXYj+gwgZfgEA5ILh+3lt36JF
-23pd5ni9zlA1EZTwExwUxmIqoXSgawk=
-=Z332
+iHUEARYKAB0WIQTsKBSmUD5NZWJaZLtmdMt1sTZ3XgUCaxnfAwAKCRBmdMt1sTZ3
+Xte0AP9wfUSGyqI6NUJs8aoWpU40IzN2/tGnVeqdwH9HBbOChQD9EpDg711BGCXX
+V88hRbEcMHnGiIPu722D80/3U/6snww=
+=gVYe
 -----END PGP SIGNATURE-----
