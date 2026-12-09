@@ -1,0 +1,7 @@
+[vidmerger]
+name=vidmerger
+baseurl=https://tgotwig.github.io/vidmerger/rpm
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://tgotwig.github.io/vidmerger/rpm/vidmerger.asc
