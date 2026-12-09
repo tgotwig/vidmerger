@@ -1,6 +1,6 @@
 # Maintainer: Thomas Gotwig <thomas@tgotwig.dev>
-# Template for the AUR package `vidmerger`. On each release, script/aur-publish.sh sets pkgver
-# and sha256sums and pushes it with its .SRCINFO to https://aur.archlinux.org/packages/vidmerger.
+# Template for the package in the own pacman repository. On each release, script/arch-package.sh
+# sets pkgver and sha256sums and builds it, script/arch-repo.sh adds it to the signed repository.
 pkgname=vidmerger
 pkgver=0.4.4
 pkgrel=1
