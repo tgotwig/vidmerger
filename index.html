@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>vidmerger APT and DNF repositories</title>
+  <title>vidmerger APT, DNF and pacman repositories</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
     pre { background: #f4f4f4; padding: 1rem; overflow-x: auto; }
@@ -11,18 +11,29 @@
   </style>
 </head>
 <body>
-  <h1>📼 vidmerger APT and DNF repositories</h1>
+  <h1>📼 vidmerger APT, DNF and pacman repositories</h1>
   <p>
     <a href="https://github.com/tgotwig/vidmerger">vidmerger</a> merges videos with FFmpeg and adds chapters from the file names.
-    Both repositories have it for amd64 and arm64.
+    APT and DNF have it for amd64 and arm64, pacman for x86_64.
   </p>
   <h2>🐧 APT: Debian 13+ and Ubuntu 26.04+</h2>
   <pre>sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources
 sudo apt update && sudo apt install vidmerger</pre>
   <p>Updates then come with <code>sudo apt upgrade</code>.</p>
-  <h2>🎩 DNF: Fedora 40+</h2>
+  <h2>🎩 DNF / YUM: Fedora 40+ and RHEL, AlmaLinux, Rocky Linux 10</h2>
+  <p>
+    On AlmaLinux or Rocky Linux 10, run <code>sudo dnf install epel-release</code> first, FFmpeg comes from there.
+    On RHEL 10, first <a href="https://docs.fedoraproject.org/en-US/epel/getting-started/">enable EPEL</a> as Fedora describes it.
+  </p>
   <pre>sudo curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo
 sudo dnf install vidmerger</pre>
-  <p>Updates then come with <code>sudo dnf upgrade</code>.</p>
+  <p>Updates then come with <code>sudo dnf upgrade</code>. <code>yum</code> works the same way.</p>
+  <p>Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264) or libx265 (HEVC), like <code>ffmpeg</code> from RPM Fusion.</p>
+  <h2>🏹 Pacman: Arch Linux (x86_64)</h2>
+  <pre>curl -fsSL https://tgotwig.github.io/vidmerger/vidmerger.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key EC2814A6503E4D65625A64BB6674CB75B136775E
+printf '\n[vidmerger]\nServer = https://tgotwig.github.io/vidmerger/arch/$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu vidmerger</pre>
+  <p>Updates then come with <code>sudo pacman -Syu</code>.</p>
 </body>
 </html>
