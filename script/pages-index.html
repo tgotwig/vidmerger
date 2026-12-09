@@ -21,10 +21,13 @@
 sudo apt update && sudo apt install vidmerger</pre>
   <p>Updates then come with <code>sudo apt upgrade</code>.</p>
   <h2>🎩 DNF / YUM: Fedora 40+ and RHEL, AlmaLinux, Rocky Linux 10</h2>
+  <p>
+    On AlmaLinux or Rocky Linux 10, run <code>sudo dnf install epel-release</code> first, FFmpeg comes from there.
+    On RHEL 10, first <a href="https://docs.fedoraproject.org/en-US/epel/getting-started/">enable EPEL</a> as Fedora describes it.
+  </p>
   <pre>sudo curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo
 sudo dnf install vidmerger</pre>
   <p>Updates then come with <code>sudo dnf upgrade</code>. <code>yum</code> works the same way.</p>
-  <p>On RHEL, AlmaLinux or Rocky Linux 10, run <code>sudo dnf install epel-release</code> first, FFmpeg comes from there.</p>
   <p>Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264) or libx265 (HEVC), like <code>ffmpeg</code> from RPM Fusion.</p>
 </body>
 </html>
