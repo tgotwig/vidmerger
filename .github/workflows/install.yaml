@@ -28,6 +28,24 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-arm-dnf:
+    runs-on: ubuntu-26.04-arm
+    container: fedora:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Vidmerger
+        run: |
+          curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo
+          dnf install -y vidmerger
+      - name: Verify installation
+        run: |
+          ffmpeg -version
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-curl:
     runs-on: ubuntu-latest
     steps:
@@ -48,6 +66,24 @@ jobs:
         run: |
           sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources
           sudo apt-get update && sudo apt-get install -y vidmerger
+      - name: Verify installation
+        run: |
+          ffmpeg -version
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-dnf:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Vidmerger
+        run: |
+          curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo
+          dnf install -y vidmerger
       - name: Verify installation
         run: |
           ffmpeg -version

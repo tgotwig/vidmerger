@@ -26,6 +26,19 @@ the merge it can unify the frame rate and crop black bars."""
 maintainer = "Thomas Gotwig <thomas@tgotwig.dev>"
 section = "video"
 
+# Used by `cargo generate-rpm` to build the .rpm files for the DNF repository (see script/rpm-repo.sh).
+[package.metadata.generate-rpm]
+assets = [
+  { source = "target/release/vidmerger", dest = "/usr/bin/vidmerger", mode = "755" },
+  { source = "README.md", dest = "/usr/share/doc/vidmerger/README.md", mode = "644", doc = true },
+]
+# Reads the needed glibc version from the binary itself, so no rpm tools are needed to build
+auto-req = "builtin"
+
+# A file path, so Fedora's ffmpeg-free and the ffmpeg from RPM Fusion both fit
+[package.metadata.generate-rpm.requires]
+"/usr/bin/ffmpeg" = "*"
+
 [profile.release]
 codegen-units = 1
 lto = true
