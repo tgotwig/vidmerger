@@ -1,0 +1,36 @@
+# Maintainer: Thomas Gotwig <thomas@tgotwig.dev>
+# Template for the package in the own pacman repository. On each release, script/arch-package.sh
+# sets pkgver and sha256sums and builds it, script/arch-repo.sh adds it to the signed repository.
+pkgname=vidmerger
+pkgver=0.4.4
+pkgrel=1
+pkgdesc="A wrapper around FFmpeg which simplifies merging multiple videos and adds chapters from the file names"
+arch=('x86_64' 'aarch64')
+url="https://github.com/tgotwig/vidmerger"
+license=('MIT')
+depends=('ffmpeg' 'gcc-libs' 'glibc')
+makedepends=('cargo')
+# Cargo already strips the binary (strip = true in Cargo.toml), so a debug package would be empty
+options=('!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz")
+sha256sums=('b442400244daeba211cdb55704d333315963c6c67d3fa4fb9653a84f7d8d96b7')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/vidmerger -t "$pkgdir/usr/bin/"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname/"
+}

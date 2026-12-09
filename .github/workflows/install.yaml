@@ -1,6 +1,9 @@
 name: 💿 Running installation tests
 on:
   workflow_dispatch:
+# The jobs only read the repository, some of them run downloaded install and build scripts
+permissions:
+  contents: read
 jobs:
   install-linux-arm-curl:
     runs-on: ubuntu-26.04-arm
@@ -84,6 +87,29 @@ jobs:
         run: |
           curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo
           dnf install -y vidmerger
+      - name: Verify installation
+        run: |
+          ffmpeg -version
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-pacman:
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Vidmerger
+        run: |
+          pacman-key --init
+          curl -fsSL https://tgotwig.github.io/vidmerger/vidmerger.asc | pacman-key --add -
+          pacman-key --lsign-key EC2814A6503E4D65625A64BB6674CB75B136775E
+          printf '\n[vidmerger]\nServer = https://tgotwig.github.io/vidmerger/arch/$arch\n' >> /etc/pacman.conf
+          pacman -Syu --noconfirm vidmerger
       - name: Verify installation
         run: |
           ffmpeg -version
