@@ -90,6 +90,27 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-aur:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Vidmerger
+        run: |
+          pacman -Syu --noconfirm --needed git
+          # makepkg refuses to run as root, and -s installs the dependencies with sudo
+          useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+          su builder -c "git clone https://aur.archlinux.org/vidmerger.git ~/vidmerger && cd ~/vidmerger && makepkg -si --noconfirm"
+      - name: Verify installation
+        run: |
+          ffmpeg -version
+          vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-cargo:
     runs-on: ubuntu-latest
     steps:
