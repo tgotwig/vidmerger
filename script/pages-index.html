@@ -17,7 +17,7 @@
     APK, APT and DNF have it for amd64 (x86_64) and arm64 (aarch64), pacman for x86_64.
   </p>
   <h2>🏔️ APK: Alpine Linux 3.22+</h2>
-  <p>Run as root. FFmpeg comes from the <code>community</code> repository, which is on by default.</p>
+  <p>Run as root. FFmpeg comes from the <code>community</code> repository: if its line in <code>/etc/apk/repositories</code> starts with <code>#</code>, remove the <code>#</code> and run <code>apk update</code> first.</p>
   <pre>wget -qO /etc/apk/keys/vidmerger.rsa.pub https://tgotwig.github.io/vidmerger/vidmerger.rsa.pub
 echo https://tgotwig.github.io/vidmerger/alpine >> /etc/apk/repositories
 apk add vidmerger</pre>
