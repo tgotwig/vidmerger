@@ -1,0 +1,35 @@
+# Contributor: Thomas Gotwig <ramble.clef0y@icloud.com>
+# Maintainer: Thomas Gotwig <ramble.clef0y@icloud.com>
+# Template for the package in the own APK repository. On each release, script/apk-package.sh
+# sets pkgver and the checksum and builds it, script/apk-repo.sh adds it to the signed repository.
+pkgname=vidmerger
+pkgver=0.4.4
+pkgrel=0
+pkgdesc="Merge multiple videos with FFmpeg and add chapters from the file names"
+url="https://github.com/tgotwig/vidmerger"
+arch="x86_64 aarch64"
+license="MIT"
+depends="ffmpeg"
+makedepends="
+	cargo
+	cargo-auditable
+	"
+# The tests already ran in test.yaml before the release
+options="!check"
+source="$pkgname-$pkgver.tar.gz::https://github.com/tgotwig/vidmerger/archive/$pkgver/vidmerger-$pkgver.tar.gz"
+
+prepare() {
+	default_prepare
+
+	cargo fetch --target="$CTARGET" --locked
+}
+
+build() {
+	cargo auditable build --release --frozen
+}
+
+package() {
+	install -Dm755 target/release/vidmerger -t "$pkgdir"/usr/bin/
+}
+sha512sums="
+"

@@ -17,6 +17,27 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-arm-apk:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # JavaScript actions like checkout don't run in Alpine containers on arm64 runners, so Alpine runs with docker
+      - name: Install Vidmerger
+        run: |
+          docker run -d --name alpine alpine:latest sleep infinity
+          docker exec alpine sh -euc '
+            wget -qO /etc/apk/keys/vidmerger.rsa.pub https://tgotwig.github.io/vidmerger/vidmerger.rsa.pub
+            echo https://tgotwig.github.io/vidmerger/alpine >> /etc/apk/repositories
+            apk add vidmerger
+          '
+      - name: Verify installation
+        run: |
+          docker exec alpine ffmpeg -version
+          docker exec alpine vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(docker exec alpine vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-arm-apt:
     runs-on: ubuntu-26.04-arm
     steps:
@@ -61,6 +82,27 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # JavaScript actions like checkout don't run in Alpine containers on arm64 runners, so Alpine runs with docker
+      - name: Install Vidmerger
+        run: |
+          docker run -d --name alpine alpine:latest sleep infinity
+          docker exec alpine sh -euc '
+            wget -qO /etc/apk/keys/vidmerger.rsa.pub https://tgotwig.github.io/vidmerger/vidmerger.rsa.pub
+            echo https://tgotwig.github.io/vidmerger/alpine >> /etc/apk/repositories
+            apk add vidmerger
+          '
+      - name: Verify installation
+        run: |
+          docker exec alpine ffmpeg -version
+          docker exec alpine vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(docker exec alpine vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-apt:
     runs-on: ubuntu-latest
     steps:
