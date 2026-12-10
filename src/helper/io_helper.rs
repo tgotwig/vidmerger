@@ -1,5 +1,4 @@
 use crate::cli::Cli;
-use crate::helper::scan_helper::{RUN_DIR_PREFIX, RUN_ID_LENGTH};
 use clap::ArgMatches;
 use crossterm::{
   event::{read, Event, KeyCode, KeyModifiers},
@@ -73,7 +72,7 @@ pub fn output_is_ready(output: &Path) -> bool {
 /// Creates a new folder with a random name in the system temp directory and returns its path.
 /// Panics if the folder cannot be created.
 pub fn create_tmp_dir() -> PathBuf {
-  let dir = temp_dir().join(format!("{RUN_DIR_PREFIX}{}", nanoid!(RUN_ID_LENGTH)));
+  let dir = temp_dir().join(nanoid!(8));
   fs::create_dir(&dir).unwrap();
   dir
 }
@@ -387,8 +386,6 @@ mod test_io_integration {
     let path = create_tmp_dir();
     assert!(path.is_dir());
     assert!(path.starts_with(temp_dir()));
-    let name = path.file_name().unwrap().to_str().unwrap();
-    assert!(crate::helper::scan_helper::is_run_dir_name(name), "{name}");
     let _ = fs::remove_dir_all(&path);
   }
 
