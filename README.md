@@ -60,43 +60,25 @@ Merger-->Output((A+B+Chapters));
 
 You can install it on all the three major operating systems 🤗
 
-### ARM
-
-| Platform | Packager                                                                             | Command                                                                                                                                                                                                                                                                                                                                |
-| :------- | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🍎 MacOS  | 🍺 [Homwbrew](https://github.com/TGotwig/homebrew-vidmerger/blob/master/vidmerger.rb) | brew tap tgotwig/vidmerger<br>brew install vidmerger                                                                                                                                                                                                                                                                                   |
-| 🐧 Linux  | 🏔️ [APK](https://tgotwig.github.io/vidmerger)                                         | # Alpine Linux 3.22+, as root, with the `community` repository on in /etc/apk/repositories (for FFmpeg)<br>wget -qO /etc/apk/keys/vidmerger.rsa.pub https://tgotwig.github.io/vidmerger/vidmerger.rsa.pub<br>echo https://tgotwig.github.io/vidmerger/alpine >> /etc/apk/repositories<br>apk add vidmerger |
-| 🐧 Linux  | 📦 [APT](https://tgotwig.github.io/vidmerger)                                         | sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources<br>sudo apt update && sudo apt install vidmerger |
-| 🐧 Linux  | 🎩 [DNF](https://tgotwig.github.io/vidmerger)                                         | # AlmaLinux or Rocky Linux 10 (also with yum): first `sudo dnf install epel-release` for FFmpeg, RHEL 10: first [enable EPEL](https://docs.fedoraproject.org/en-US/epel/getting-started/)<br>sudo curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo<br>sudo dnf install vidmerger<br># Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264) or libx265 (HEVC), like `ffmpeg` from RPM Fusion |
-| 🐧 Linux  | 🍺 CURL                                                                               | sudo curl -L https://github.com/tgotwig/vidmerger/releases/download/0.4.4/vidmerger-linux-arm64.tar.gz -o /tmp/vidmerger-linux-arm64.tar.gz && sudo tar -xzvf /tmp/vidmerger-linux-arm64.tar.gz -C /usr/local/bin                                                                                                                      |
-
-### X64
-
-| Platform | Packager                                                                                   | Command                                                                                                                                                                                                                                                                                                                                |
-| :------- | :----------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🍎 MacOS  | 🍺 [Homwbrew](https://github.com/TGotwig/homebrew-vidmerger/blob/master/vidmerger.rb)       | brew tap tgotwig/vidmerger<br>brew install vidmerger                                                                                                                                                                                                                                                                                   |
-| 🐧 Linux  | 🏔️ [APK](https://tgotwig.github.io/vidmerger)                                               | # Alpine Linux 3.22+, as root, with the `community` repository on in /etc/apk/repositories (for FFmpeg)<br>wget -qO /etc/apk/keys/vidmerger.rsa.pub https://tgotwig.github.io/vidmerger/vidmerger.rsa.pub<br>echo https://tgotwig.github.io/vidmerger/alpine >> /etc/apk/repositories<br>apk add vidmerger |
-| 🐧 Linux  | 📦 [APT](https://tgotwig.github.io/vidmerger)                                               | sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources<br>sudo apt update && sudo apt install vidmerger |
-| 🐧 Linux  | 🎩 [DNF](https://tgotwig.github.io/vidmerger)                                               | # AlmaLinux or Rocky Linux 10 (also with yum): first `sudo dnf install epel-release` for FFmpeg, RHEL 10: first [enable EPEL](https://docs.fedoraproject.org/en-US/epel/getting-started/)<br>sudo curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo<br>sudo dnf install vidmerger<br># Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264) or libx265 (HEVC), like `ffmpeg` from RPM Fusion |
-| 🐧 Linux  | 🏹 [Pacman](https://tgotwig.github.io/vidmerger)                                            | curl -fsSL https://tgotwig.github.io/vidmerger/vidmerger.asc \| sudo pacman-key --add -<br>sudo pacman-key --lsign-key EC2814A6503E4D65625A64BB6674CB75B136775E<br>printf '\n[vidmerger]\nServer = https://tgotwig.github.io/vidmerger/arch/$arch\n' \| sudo tee -a /etc/pacman.conf<br>sudo pacman -Syu vidmerger |
-| 🐧 Linux  | 🍺 [Homwbrew](https://github.com/TGotwig/homebrew-linux-vidmerger/blob/master/vidmerger.rb) | brew tap tgotwig/linux-vidmerger<br>brew install vidmerger                                                                                                                                                                                                                                                                             |
-| 🐧 Linux  | 🍺 CURL                                                                                     | sudo curl -L https://github.com/TGotwig/vidmerger/releases/latest/download/vidmerger-linux.tar.gz -o /tmp/vidmerger-linux.tar.gz && sudo tar -xzvf /tmp/vidmerger-linux.tar.gz -C /usr/local/bin                                                                                                                                       |
-| 🏳️‍🌈 Windows | 🍫 [Chocolatey](https://community.chocolatey.org/packages/vidmerger)                        | choco install ffmpeg # prerequisite<br>choco install vidmerger                                                                                                                                                                                                                                                                         |
-
-### Cargo (all platforms)
-
-If you have [Rust](https://rustup.rs) installed, you can build and install it from [crates.io](https://crates.io/crates/vidmerger) 🦀 FFmpeg must be installed as well.
-
-```bash
-cargo install vidmerger --locked
-```
+| Platform | CPU | Packager | Command |
+| :------- | :--- | :------- | :------ |
+| MacOS | arm, x64 | [Homebrew](https://github.com/TGotwig/homebrew-vidmerger/blob/master/vidmerger.rb) | brew tap tgotwig/vidmerger<br>brew install vidmerger |
+| Windows | x64 | [Chocolatey](https://community.chocolatey.org/packages/vidmerger) | choco install ffmpeg # prerequisite<br>choco install vidmerger |
+| Linux | arm, x64 | [APK](https://tgotwig.github.io/vidmerger) | # Alpine Linux 3.22+, as root, with the `community` repository on in /etc/apk/repositories (for FFmpeg)<br>wget -qO /etc/apk/keys/vidmerger.rsa.pub https://tgotwig.github.io/vidmerger/vidmerger.rsa.pub<br>echo https://tgotwig.github.io/vidmerger/alpine >> /etc/apk/repositories<br>apk add vidmerger |
+| Linux | arm, x64 | [APT](https://tgotwig.github.io/vidmerger) | sudo curl -fsSLo /etc/apt/sources.list.d/vidmerger.sources https://tgotwig.github.io/vidmerger/vidmerger.sources<br>sudo apt update && sudo apt install vidmerger |
+| Linux | arm, x64 | [DNF](https://tgotwig.github.io/vidmerger) | # AlmaLinux or Rocky Linux 10 (also with yum): first `sudo dnf install epel-release` for FFmpeg, RHEL 10: first [enable EPEL](https://docs.fedoraproject.org/en-US/epel/getting-started/)<br>sudo curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo<br>sudo dnf install vidmerger<br># Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264) or libx265 (HEVC), like `ffmpeg` from RPM Fusion |
+| Linux | x64 | [Pacman](https://tgotwig.github.io/vidmerger) | curl -fsSL https://tgotwig.github.io/vidmerger/vidmerger.asc \| sudo pacman-key --add -<br>sudo pacman-key --lsign-key EC2814A6503E4D65625A64BB6674CB75B136775E<br>printf '\n[vidmerger]\nServer = https://tgotwig.github.io/vidmerger/arch/$arch\n' \| sudo tee -a /etc/pacman.conf<br>sudo pacman -Syu vidmerger |
+| Linux | x64 | [Homebrew](https://github.com/TGotwig/homebrew-linux-vidmerger/blob/master/vidmerger.rb) | brew tap tgotwig/linux-vidmerger<br>brew install vidmerger |
+| Linux | arm | CURL | sudo curl -L https://github.com/tgotwig/vidmerger/releases/download/0.4.4/vidmerger-linux-arm64.tar.gz -o /tmp/vidmerger-linux-arm64.tar.gz && sudo tar -xzvf /tmp/vidmerger-linux-arm64.tar.gz -C /usr/local/bin |
+| Linux | x64 | CURL | sudo curl -L https://github.com/TGotwig/vidmerger/releases/latest/download/vidmerger-linux.tar.gz -o /tmp/vidmerger-linux.tar.gz && sudo tar -xzvf /tmp/vidmerger-linux.tar.gz -C /usr/local/bin |
+| All | all | [Cargo](https://crates.io/crates/vidmerger) | # Needs [Rust](https://rustup.rs) and FFmpeg<br>cargo install vidmerger --locked |
 
 ### Docker (ARM & X64)
 
 You can also use Docker to run vidmerger without installing anything except Docker, hosted on [Dockerhub](https://hub.docker.com/r/tgotwig/vidmerger) 🐳
 
 ```bash
-docker container run -it -v <PATH-TO-YOUR-VIDEOS>:/data tgotwig/vidmerger
+docker container run -it -v <PATH_TO_YOUR_VIDEOS>:/data tgotwig/vidmerger
 ```
 
 Examples with Bash:
