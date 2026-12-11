@@ -1,16 +1,22 @@
+mod encoder;
+mod parse;
+
+pub use encoder::{h264_encoder, hevc_encoder};
+pub use parse::parse_frame;
+
 use crate::cli::Cli;
 use crate::helper::io_helper::verbose;
 use crate::helper::progress_helper::ProgressBar;
 use crate::helper::str_helper::blue;
 use clap::ArgMatches;
+use encoder::convert_with_cpu_fallback;
 use lazy_static::lazy_static;
+use parse::{is_hevc_codec_output, parse_bit_rate, parse_flat_streams, parse_out_time_us};
 use path_slash::PathBufExt;
 use std::{
-  collections::BTreeMap,
   io::{BufRead, BufReader, Error, Read},
   path::PathBuf,
   process::{Child, Command, Output, Stdio},
-  sync::OnceLock,
 };
 
 lazy_static! {
@@ -75,79 +81,6 @@ pub fn merge(
   }
 
   run_with_progress(&args, "Merging videos", total_seconds)
-}
-
-/// GPU H.264 encoders for Linux and Windows, in order of preference.
-const GPU_H264_ENCODERS: [&str; 3] = ["h264_nvenc", "h264_qsv", "h264_amf"];
-
-/// GPU HEVC encoders for Linux and Windows, in order of preference.
-const GPU_HEVC_ENCODERS: [&str; 3] = ["hevc_nvenc", "hevc_qsv", "hevc_amf"];
-
-/// Returns the first candidate for which `works` is true, or `fallback` if none is.
-/// Stops at the first success, so later candidates are not tested.
-fn pick_encoder(
-  candidates: &[&'static str],
-  fallback: &'static str,
-  works: impl Fn(&str) -> bool,
-) -> &'static str {
-  candidates
-    .iter()
-    .copied()
-    .find(|encoder| works(encoder))
-    .unwrap_or(fallback)
-}
-
-/// Returns true if FFmpeg can encode one test frame with `encoder`.
-/// FFmpeg can list a GPU encoder even when no GPU is present, so a real test encode is used.
-fn encoder_works(encoder: &str) -> bool {
-  Command::new("ffmpeg")
-    .args([
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "nullsrc=s=256x256",
-      "-frames:v",
-      "1",
-      "-c:v",
-      encoder,
-      "-f",
-      "null",
-      "-",
-    ])
-    .output()
-    .map(|output| output.status.success())
-    .unwrap_or(false)
-}
-
-/// Returns the H.264 encoder to use. The result is found once per run.
-/// macOS tries VideoToolbox. Linux and Windows try the GPU encoders (NVIDIA, Intel or AMD).
-/// Each candidate is tested first. If none works, `libx264` (CPU) is used.
-pub fn h264_encoder() -> &'static str {
-  static ENCODER: OnceLock<&'static str> = OnceLock::new();
-  ENCODER.get_or_init(|| {
-    let candidates: &[&'static str] = if cfg!(target_os = "macos") {
-      &["h264_videotoolbox"]
-    } else {
-      &GPU_H264_ENCODERS
-    };
-    pick_encoder(candidates, "libx264", encoder_works)
-  })
-}
-
-/// Returns the HEVC encoder for HEVC input that is cropped. The result is found once per run.
-/// macOS uses VideoToolbox. Linux and Windows try the GPU encoders, then the CPU encoder
-/// `libx265`. Keeping HEVC lets cropped and uncropped HEVC files share one video codec in the merge.
-pub fn hevc_encoder() -> &'static str {
-  static ENCODER: OnceLock<&'static str> = OnceLock::new();
-  ENCODER.get_or_init(|| {
-    if cfg!(target_os = "macos") {
-      "hevc_videotoolbox"
-    } else {
-      pick_encoder(&GPU_HEVC_ENCODERS, "libx265", encoder_works)
-    }
-  })
 }
 
 /// The video settings of one converted input: the `(width, height)` it is scaled to (if any),
@@ -217,52 +150,6 @@ pub fn is_hevc(input: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Reads ffprobe's `codec_name` output. ffprobe can print a trailing comma (e.g. "hevc,"), so
-/// only the first field is the codec.
-fn is_hevc_codec_output(text: &str) -> bool {
-  text
-    .trim()
-    .split(',')
-    .next()
-    .is_some_and(|codec| codec == "hevc")
-}
-
-#[cfg(test)]
-mod test_is_hevc_codec_output {
-  use super::is_hevc_codec_output;
-
-  #[test]
-  fn accepts_plain_hevc() {
-    assert!(is_hevc_codec_output("hevc\n"));
-  }
-
-  #[test]
-  fn accepts_hevc_with_trailing_comma() {
-    assert!(is_hevc_codec_output("hevc,\n"));
-  }
-
-  #[test]
-  fn rejects_other_codecs() {
-    assert!(!is_hevc_codec_output("h264,\n"));
-    assert!(!is_hevc_codec_output(""));
-  }
-}
-
-/// Runs `convert` with `encoder`. If that fails and `encoder` is not `libx264`, runs it again
-/// with `libx264`. A GPU encoder can pass the test frame but still fail on a real input.
-fn convert_with_cpu_fallback<T>(
-  encoder: &str,
-  succeeded: impl Fn(&T) -> bool,
-  convert: impl Fn(&str) -> T,
-) -> T {
-  let result = convert(encoder);
-  if succeeded(&result) || encoder == "libx264" {
-    return result;
-  }
-  println!("⚠️  {encoder} failed, retrying with libx264");
-  convert("libx264")
-}
-
 /// Inputs shorter than this keep the encoder's own bitrate. Forcing a bitrate on very short clips
 /// is not needed to control the size of a long film, and it changed the length of short clips.
 const MIN_SECONDS_FOR_SOURCE_BIT_RATE: f64 = 60.0;
@@ -295,39 +182,6 @@ pub fn video_bit_rate(input: &str) -> Option<u64> {
     .output()
     .ok()?;
   parse_bit_rate(&String::from_utf8_lossy(&output.stdout))
-}
-
-/// Reads ffprobe's bitrate output. ffprobe can print a trailing comma (e.g. "12345,"), so only
-/// the first field is the bitrate. A zero or missing value is `None`.
-fn parse_bit_rate(text: &str) -> Option<u64> {
-  text
-    .trim()
-    .split(',')
-    .next()
-    .and_then(|field| field.parse::<u64>().ok())
-    .filter(|bit_rate| *bit_rate > 0)
-}
-
-#[cfg(test)]
-mod test_parse_bit_rate {
-  use super::parse_bit_rate;
-
-  #[test]
-  fn reads_a_plain_bitrate() {
-    assert_eq!(parse_bit_rate("12345\n"), Some(12345));
-  }
-
-  #[test]
-  fn reads_a_bitrate_with_a_trailing_comma() {
-    assert_eq!(parse_bit_rate("12345,\n"), Some(12345));
-  }
-
-  #[test]
-  fn ignores_missing_or_zero_bitrate() {
-    assert_eq!(parse_bit_rate(""), None);
-    assert_eq!(parse_bit_rate("N/A\n"), None);
-    assert_eq!(parse_bit_rate("0\n"), None);
-  }
 }
 
 /// Runs one conversion with the given H.264 `encoder`. See `convert_for_merge`.
@@ -469,22 +323,6 @@ fn run_with_progress_by(
   }
 }
 
-/// Reads the `out_time_us=` value from FFmpeg's `-progress` output, in microseconds.
-/// Returns `None` for other lines and for `N/A` values.
-fn parse_out_time_us(line: &str) -> Option<i64> {
-  line
-    .strip_prefix("out_time_us=")?
-    .trim()
-    .parse::<i64>()
-    .ok()
-}
-
-/// Reads the `frame=` value from FFmpeg's `-progress` output, the number of video frames done.
-/// Returns `None` for other lines and for values that are not numbers.
-pub fn parse_frame(line: &str) -> Option<u64> {
-  line.strip_prefix("frame=")?.trim().parse::<u64>().ok()
-}
-
 /// Returns the number of frames in the first video stream, from ffprobe's `nb_frames`.
 /// Returns `None` if ffprobe cannot be run or the container does not store a frame count.
 pub fn video_frame_count(file: &str) -> Option<u64> {
@@ -599,63 +437,6 @@ pub fn probe_streams(media_path: &str) -> Result<Vec<MediaStream>, String> {
   parse_flat_streams(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// Parses ffprobe `-of flat` output, e.g. `streams.stream.1.codec_type="audio"`.
-/// Fields are grouped by stream index. ffprobe leaves out fields a stream does not have.
-fn parse_flat_streams(text: &str) -> Result<Vec<MediaStream>, String> {
-  let mut streams: BTreeMap<usize, BTreeMap<&str, &str>> = BTreeMap::new();
-  for line in text.lines() {
-    let Some((key, value)) = line.split_once('=') else {
-      continue;
-    };
-    // Keys look like `streams.stream.N.field`, or `streams.stream.N.disposition.flag` for the
-    // disposition flags. The flag is stored under its own name, e.g. `attached_pic`.
-    let parts: Vec<&str> = key.split('.').collect();
-    let (index, field) = match parts.as_slice() {
-      ["streams", "stream", index, field] => (index, *field),
-      ["streams", "stream", index, "disposition", flag] => (index, *flag),
-      _ => continue,
-    };
-    let Ok(index) = index.parse::<usize>() else {
-      continue;
-    };
-    streams
-      .entry(index)
-      .or_default()
-      .insert(field, value.trim_matches('"'));
-  }
-  streams.values().map(stream_from_fields).collect()
-}
-
-/// Builds one `MediaStream` from its ffprobe fields. Audio needs a sample rate and channels.
-fn stream_from_fields(fields: &BTreeMap<&str, &str>) -> Result<MediaStream, String> {
-  let kind = fields.get("codec_type").copied().unwrap_or("unknown");
-  let codec = fields.get("codec_name").copied().unwrap_or("");
-  let (sample_rate, channels) = if kind == "audio" {
-    let sample_rate = fields
-      .get("sample_rate")
-      .and_then(|v| v.parse::<u32>().ok());
-    let channels = fields.get("channels").and_then(|v| v.parse::<u32>().ok());
-    match (sample_rate, channels) {
-      (Some(rate), Some(count)) => (Some(rate), Some(count)),
-      _ => {
-        return Err(format!(
-          "audio stream without sample rate or channels: {fields:?}"
-        ))
-      }
-    }
-  } else {
-    (None, None)
-  };
-  let attached_pic = fields.get("attached_pic").copied() == Some("1");
-  Ok(MediaStream {
-    kind: kind.to_string(),
-    codec: codec.to_string(),
-    sample_rate,
-    channels,
-    attached_pic,
-  })
-}
-
 /// Returns the length of a media file in seconds, read with ffprobe.
 /// Returns `Err` if ffprobe cannot be started or waited on, if its output is not valid UTF-8,
 /// or if its output is not a number.
@@ -703,221 +484,6 @@ pub fn describe(program: &str, args: &[&str]) -> String {
     .map(|arg| format!("'{arg}'"))
     .collect::<Vec<_>>()
     .join(" ")
-}
-
-#[cfg(test)]
-mod test_parse_frame {
-  use super::parse_frame;
-
-  #[test]
-  fn reads_the_frame_count_from_a_progress_line() {
-    assert_eq!(parse_frame("frame=1957"), Some(1957));
-  }
-
-  #[test]
-  fn ignores_other_progress_lines() {
-    assert_eq!(parse_frame("out_time_us=230038666"), None);
-    assert_eq!(parse_frame("frame=N/A"), None);
-  }
-}
-
-#[cfg(test)]
-mod test_parse_flat_streams {
-  use super::{parse_flat_streams, MediaStream};
-
-  #[test]
-  fn parses_audio_and_video_streams_in_index_order() {
-    let text = "streams.stream.0.codec_name=\"h264\"\n\
-                streams.stream.0.codec_type=\"video\"\n\
-                streams.stream.1.codec_name=\"aac\"\n\
-                streams.stream.1.codec_type=\"audio\"\n\
-                streams.stream.1.sample_rate=\"44100\"\n\
-                streams.stream.1.channels=1\n";
-    assert_eq!(
-      parse_flat_streams(text),
-      Ok(vec![
-        MediaStream {
-          kind: "video".into(),
-          codec: "h264".into(),
-          sample_rate: None,
-          channels: None,
-          attached_pic: false,
-        },
-        MediaStream {
-          kind: "audio".into(),
-          codec: "aac".into(),
-          sample_rate: Some(44100),
-          channels: Some(1),
-          attached_pic: false,
-        },
-      ])
-    );
-  }
-
-  #[test]
-  fn reads_the_attached_picture_disposition() {
-    let text = "streams.stream.0.codec_name=\"h264\"\n\
-                streams.stream.0.codec_type=\"video\"\n\
-                streams.stream.0.disposition.attached_pic=0\n\
-                streams.stream.1.codec_name=\"mjpeg\"\n\
-                streams.stream.1.codec_type=\"video\"\n\
-                streams.stream.1.disposition.attached_pic=1\n";
-    let streams = parse_flat_streams(text).unwrap();
-    assert!(!streams[0].attached_pic);
-    assert!(streams[1].attached_pic);
-  }
-
-  #[test]
-  fn parses_data_stream_without_audio_fields() {
-    let text = "streams.stream.0.codec_name=\"tmcd\"\nstreams.stream.0.codec_type=\"data\"\n";
-    let streams = parse_flat_streams(text).unwrap();
-    assert_eq!(streams[0].codec, "tmcd");
-    assert_eq!((streams[0].sample_rate, streams[0].channels), (None, None));
-  }
-
-  #[test]
-  fn rejects_audio_stream_without_numbers() {
-    let text = "streams.stream.0.codec_name=\"aac\"\nstreams.stream.0.codec_type=\"audio\"\n";
-    assert!(parse_flat_streams(text).is_err());
-  }
-}
-
-#[cfg(test)]
-mod test_h264_encoder {
-  use super::{convert_with_cpu_fallback, pick_encoder, GPU_H264_ENCODERS, GPU_HEVC_ENCODERS};
-  use std::cell::RefCell;
-
-  #[test]
-  fn fallback_keeps_result_when_encoder_succeeds() {
-    let calls = RefCell::new(Vec::new());
-    let ok = convert_with_cpu_fallback(
-      "h264_nvenc",
-      |ok: &bool| *ok,
-      |encoder| {
-        calls.borrow_mut().push(encoder.to_string());
-        true
-      },
-    );
-    assert!(ok);
-    assert_eq!(*calls.borrow(), vec!["h264_nvenc"]);
-  }
-
-  #[test]
-  fn fallback_retries_gpu_failure_with_libx264() {
-    let calls = RefCell::new(Vec::new());
-    let ok = convert_with_cpu_fallback(
-      "h264_nvenc",
-      |ok: &bool| *ok,
-      |encoder| {
-        calls.borrow_mut().push(encoder.to_string());
-        encoder == "libx264"
-      },
-    );
-    assert!(ok);
-    assert_eq!(*calls.borrow(), vec!["h264_nvenc", "libx264"]);
-  }
-
-  #[test]
-  fn fallback_does_not_retry_when_libx264_fails() {
-    let calls = RefCell::new(Vec::new());
-    let ok = convert_with_cpu_fallback(
-      "libx264",
-      |ok: &bool| *ok,
-      |encoder| {
-        calls.borrow_mut().push(encoder.to_string());
-        false
-      },
-    );
-    assert!(!ok);
-    assert_eq!(*calls.borrow(), vec!["libx264"]);
-  }
-
-  #[test]
-  fn picks_nvenc_first_and_stops_testing() {
-    let tested = std::cell::RefCell::new(Vec::new());
-    let picked = pick_encoder(&GPU_H264_ENCODERS, "libx264", |encoder| {
-      tested.borrow_mut().push(encoder.to_string());
-      true
-    });
-    assert_eq!(picked, "h264_nvenc");
-    assert_eq!(*tested.borrow(), vec!["h264_nvenc"]);
-  }
-
-  #[test]
-  fn picks_qsv_when_only_qsv_works() {
-    let picked = pick_encoder(&GPU_H264_ENCODERS, "libx264", |e| e == "h264_qsv");
-    assert_eq!(picked, "h264_qsv");
-  }
-
-  #[test]
-  fn hevc_falls_back_to_libx265_without_gpu_encoder() {
-    assert_eq!(
-      pick_encoder(&GPU_HEVC_ENCODERS, "libx265", |_| false),
-      "libx265"
-    );
-  }
-
-  #[test]
-  fn falls_back_to_libx264_without_gpu_encoder() {
-    assert_eq!(
-      pick_encoder(&GPU_H264_ENCODERS, "libx264", |_| false),
-      "libx264"
-    );
-  }
-}
-
-/// Integration test: this runs real ffmpeg to test each H.264 encoder.
-#[cfg(test)]
-mod test_h264_encoder_integration {
-  use super::{h264_encoder, hevc_encoder};
-
-  #[test]
-  fn hevc_encoder_is_a_known_hevc_encoder() {
-    let encoder = hevc_encoder();
-    let allowed: &[&str] = if cfg!(target_os = "macos") {
-      &["hevc_videotoolbox"]
-    } else {
-      &["hevc_nvenc", "hevc_qsv", "hevc_amf", "libx265"]
-    };
-    assert!(allowed.contains(&encoder), "unexpected encoder: {encoder}");
-  }
-
-  #[test]
-  fn uses_videotoolbox_on_macos_and_a_known_encoder_elsewhere() {
-    // The probe can fail on a supported system, so the CPU fallback is also valid.
-    let encoder = h264_encoder();
-    let allowed: &[&str] = if cfg!(target_os = "macos") {
-      &["h264_videotoolbox", "libx264"]
-    } else {
-      &["h264_nvenc", "h264_qsv", "h264_amf", "libx264"]
-    };
-    assert!(allowed.contains(&encoder), "unexpected encoder: {encoder}");
-  }
-
-  #[test]
-  fn ffmpeg_is_installed() {
-    assert!(
-      which::which("ffmpeg").is_ok(),
-      "ffmpeg wasn't found on the PATH"
-    );
-  }
-}
-
-#[cfg(test)]
-mod tests {
-  use super::parse_out_time_us;
-
-  #[test]
-  fn parses_out_time_us_line() {
-    assert_eq!(parse_out_time_us("out_time_us=1500000"), Some(1_500_000));
-  }
-
-  #[test]
-  fn ignores_other_progress_lines() {
-    assert_eq!(parse_out_time_us("out_time=00:00:01.500000"), None);
-    assert_eq!(parse_out_time_us("out_time_us=N/A"), None);
-    assert_eq!(parse_out_time_us("progress=continue"), None);
-  }
 }
 
 /// Integration tests: these call real ffmpeg and ffprobe on generated media files.
