@@ -16,7 +16,7 @@ impl Cli {
   }
 }
 
-fn command() -> Command {
+pub fn command() -> Command {
   Command::new("vidmerger")
         .version("0.4.4")
         .author("Thomas Gotwig")
