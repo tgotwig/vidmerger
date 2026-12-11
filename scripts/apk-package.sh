@@ -4,7 +4,7 @@
 # Runs as root in an alpine container. The source is the archive of the tag on GitHub,
 # so the package has the released code, even when this runs from a newer commit.
 # The package is signed with a throwaway key: apk checks it against the checksum in the
-# signed APKINDEX of script/apk-repo.sh, so this job needs no secret.
+# signed APKINDEX of scripts/apk-repo.sh, so this job needs no secret.
 set -eu
 
 tag=${1:?usage: apk-package.sh <TAG>}

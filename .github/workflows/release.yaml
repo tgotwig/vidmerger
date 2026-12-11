@@ -156,11 +156,11 @@ jobs:
           persist-credentials: false
 
       # JavaScript actions like checkout don't run in Alpine containers on arm64 runners,
-      # so only the build runs in one. It builds the tag's source archive, see script/apk-package.sh
+      # so only the build runs in one. It builds the tag's source archive, see scripts/apk-package.sh
       - name: 🧑‍🔧 Build .apk
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-        run: docker run --rm -v "$PWD:/src" -w /src alpine:latest sh script/apk-package.sh "$TAG"
+        run: docker run --rm -v "$PWD:/src" -w /src alpine:latest sh scripts/apk-package.sh "$TAG"
 
       # The APK, APT, DNF and Pacman job below downloads it from here
       - uses: actions/upload-artifact@v7
@@ -173,7 +173,7 @@ jobs:
     name: 🏹 Build x86_64 pacman package
     needs: prepare
     runs-on: ubuntu-latest
-    # makepkg only runs on Arch. It builds the tag's source archive, see script/arch-package.sh
+    # makepkg only runs on Arch. It builds the tag's source archive, see scripts/arch-package.sh
     container: archlinux:base-devel
     steps:
       - uses: actions/checkout@v7
@@ -185,7 +185,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           pacman -Syu --noconfirm
-          sh script/arch-package.sh "$TAG"
+          sh scripts/arch-package.sh "$TAG"
 
       # The APK, APT, DNF and Pacman job below downloads it from here
       - uses: actions/upload-artifact@v7
@@ -279,13 +279,13 @@ jobs:
           cp --update=none "$RUNNER_TEMP"/package/generate-rpm/*.rpm "$site/rpm/packages/"
           cp --update=none "$RUNNER_TEMP"/package/*.pkg.tar.zst "$site/arch/x86_64/"
           (umask 077 && printf '%s\n' "$ABUILD_VIDMERGER_APK_SECRET" > "$RUNNER_TEMP/vidmerger.rsa")
-          sh script/apk-repo.sh "$site" "$RUNNER_TEMP/vidmerger.rsa"
+          sh scripts/apk-repo.sh "$site" "$RUNNER_TEMP/vidmerger.rsa"
           printf '%s\n' "$GPG_VIDMERGER_APT_SECRET" | gpg --batch --import
-          sh script/apt-repo.sh "$site"
-          sh script/rpm-repo.sh "$site"
-          sh script/arch-repo.sh "$site"
+          sh scripts/apt-repo.sh "$site"
+          sh scripts/rpm-repo.sh "$site"
+          sh scripts/arch-repo.sh "$site"
           touch "$site/.nojekyll"
-          cp script/pages-index.html "$site/index.html"
+          cp scripts/pages-index.html "$site/index.html"
 
       # gh-pages keeps the package files of all versions, so the next release can add to them
       - name: 🚀 Push gh-pages

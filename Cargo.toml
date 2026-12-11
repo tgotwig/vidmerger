@@ -12,7 +12,7 @@ readme = "README.md"
 repository = "https://github.com/tgotwig/vidmerger"
 version = "0.4.4"
 
-# Used by `cargo deb` to build the .deb files for the APT repository (see script/apt-repo.sh).
+# Used by `cargo deb` to build the .deb files for the APT repository (see scripts/apt-repo.sh).
 [package.metadata.deb]
 assets = [
   ["target/release/vidmerger", "usr/bin/", "755"],
@@ -26,7 +26,7 @@ the merge it can unify the frame rate and crop black bars."""
 maintainer = "Thomas Gotwig <thomas@tgotwig.dev>"
 section = "video"
 
-# Used by `cargo generate-rpm` to build the .rpm files for the DNF repository (see script/rpm-repo.sh).
+# Used by `cargo generate-rpm` to build the .rpm files for the DNF repository (see scripts/rpm-repo.sh).
 [package.metadata.generate-rpm]
 assets = [
   { source = "target/release/vidmerger", dest = "/usr/bin/vidmerger", mode = "755" },

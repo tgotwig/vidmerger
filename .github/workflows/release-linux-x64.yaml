@@ -143,7 +143,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           rc=0
-          sh script/docker-image-exists.sh "$IMAGE:$TAG-amd64" || rc=$?
+          sh scripts/docker-image-exists.sh "$IMAGE:$TAG-amd64" || rc=$?
           if [ "$rc" = 0 ]; then
             echo "$IMAGE:$TAG-amd64 is already on Docker Hub, skipping build and push"
             exit 0
@@ -159,7 +159,7 @@ jobs:
         run: |
           # Both Linux workflows run this step, the one that pushes last sees both arch images
           rc=0
-          sh script/docker-image-exists.sh "$IMAGE:$TAG-arm64" || rc=$?
+          sh scripts/docker-image-exists.sh "$IMAGE:$TAG-arm64" || rc=$?
           if [ "$rc" = 1 ]; then
             echo "$IMAGE:$TAG-arm64 is not on Docker Hub yet, the other Linux workflow creates the tags"
             exit 0
@@ -168,7 +168,7 @@ jobs:
           # latest only follows the highest version, so old releases and hotfixes do not move it back
           tags="-t $IMAGE:$TAG"
           rc=0
-          sh script/is-newest-version.sh "$TAG" || rc=$?
+          sh scripts/is-newest-version.sh "$TAG" || rc=$?
           if [ "$rc" = 0 ]; then
             tags="$tags -t $IMAGE:latest"
           elif [ "$rc" = 1 ]; then

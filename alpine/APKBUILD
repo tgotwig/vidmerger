@@ -1,7 +1,7 @@
 # Contributor: Thomas Gotwig <ramble.clef0y@icloud.com>
 # Maintainer: Thomas Gotwig <ramble.clef0y@icloud.com>
-# Template for the package in the own APK repository. On each release, script/apk-package.sh
-# sets pkgver and the checksum and builds it, script/apk-repo.sh adds it to the signed repository.
+# Template for the package in the own APK repository. On each release, scripts/apk-package.sh
+# sets pkgver and the checksum and builds it, scripts/apk-repo.sh adds it to the signed repository.
 pkgname=vidmerger
 pkgver=0.4.4
 pkgrel=0
