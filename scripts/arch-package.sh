@@ -1,6 +1,6 @@
 #!/bin/sh
 # Usage: arch-package.sh <TAG>
-# Builds the pacman package of <TAG> from arch/PKGBUILD into target/arch/.
+# Builds the pacman package of <TAG> from scripts/PKGBUILD into target/arch/.
 # Runs as root in an archlinux:base-devel container. The source is the archive of the tag on GitHub,
 # so the package has the released code, even when this runs from a newer commit.
 set -eu
@@ -16,7 +16,7 @@ sha=$(sha256sum "$work/vidmerger-$tag.tar.gz" | cut -d' ' -f1)
 sed -e "s/^pkgver=.*/pkgver=$tag/" \
   -e "s/^pkgrel=.*/pkgrel=1/" \
   -e "s/^sha256sums=.*/sha256sums=('$sha')/" \
-  arch/PKGBUILD > "$work/PKGBUILD"
+  scripts/PKGBUILD > "$work/PKGBUILD"
 
 # makepkg refuses to run as root, and -s installs the build dependencies with sudo
 id builder > /dev/null 2>&1 || useradd -m builder
