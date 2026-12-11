@@ -61,16 +61,16 @@ k9 = "0.12.0"
 
 [[test]]
 name = "e2e"
-path = "test/e2e.rs"
+path = "tests/e2e.rs"
 
 [[test]]
 name = "e2e-mov"
-path = "test/e2e-mov.rs"
+path = "tests/e2e-mov.rs"
 
 [[test]]
 name = "e2e-mp3"
-path = "test/e2e-mp3.rs"
+path = "tests/e2e-mp3.rs"
 
 [[test]]
 name = "e2e-mp4"
-path = "test/e2e-mp4.rs"
+path = "tests/e2e-mp4.rs"

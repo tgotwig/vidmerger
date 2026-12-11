@@ -10,5 +10,5 @@ ffmpeg_input_file.txt
 temp
 vidmerger.exe
 
-!test/data
-!test/data/**/*.mp4
+!tests/data
+!tests/data/**/*.mp4
