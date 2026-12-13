@@ -81,8 +81,8 @@ pub fn merge(
     total_seconds,
   );
 
-  // Fallback for issue #53: an input has a stream MP4 cannot hold (e.g. a `tmcd` data
-  // stream in a .mov). Convert every input to the shared profile and merge once more.
+  // Fallback for issue #53: an input has a stream the output format cannot hold. Convert every
+  // input to the shared profile and merge once more.
   if !res.status.success() && is_unsupported_stream_error(&res.stderr) {
     println!("⚠️  Unsupported stream found, converting every input and retrying the merge");
     let plan = plan_merge(&probes, &sizes, &cropped, file_format, true);
