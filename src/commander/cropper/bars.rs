@@ -120,7 +120,7 @@ fn crops_agree(a: &str, b: &str, width: u32, height: u32) -> bool {
 /// Returns the most common crop value of a `width` x `height` video, when at least
 /// `MIN_AGREEING_SHARE` of the sampled frames agree with it. A frame agrees when each of its edges
 /// is within `EDGE_TOLERANCE_SHARE` of the frame size. Returns `None` when no value is that common
-/// (e.g. a clip with an even mix of framings), or when two different framings are equally common.
+/// (e.g. a clip with an even mix of framings), or when another framing has as many agreeing frames.
 pub fn majority_crop(values: &[String], width: u32, height: u32) -> Option<String> {
   if values.is_empty() {
     return None;
@@ -144,10 +144,21 @@ pub fn majority_crop(values: &[String], width: u32, height: u32) -> Option<Strin
   {
     return None;
   }
-  let agreeing = values
-    .iter()
-    .filter(|value| crops_agree(crop, value, width, height))
-    .count();
+  let support = |candidate: &str| {
+    values
+      .iter()
+      .filter(|value| crops_agree(candidate, value, width, height))
+      .count()
+  };
+  let agreeing = support(crop);
+  // Another framing that as many readings agree with is a tie too (e.g. bars read a few pixels
+  // apart against full-frame readings a few pixels apart), so no crop is chosen.
+  if counts
+    .keys()
+    .any(|other| !crops_agree(crop, other, width, height) && support(other) >= agreeing)
+  {
+    return None;
+  }
   let share = agreeing as f64 / values.len() as f64;
   (share >= MIN_AGREEING_SHARE).then(|| crop.to_string())
 }
@@ -400,6 +411,21 @@ mod test_majority_crop {
     let mut values: Vec<String> = vec!["3840:1648:0:256".to_string(); 50];
     values.extend(vec!["3840:1646:0:256".to_string(); 50]);
     assert!(majority_crop(&values, W, H).is_some());
+  }
+
+  #[test]
+  fn a_tie_between_bars_and_full_frame_read_a_few_pixels_apart_is_not_cropped() {
+    // The bars have 52 + 14 = 66 agreeing readings, and the full frame 40 + 26 = 66 too.
+    let mut values = Vec::new();
+    for (crop, count) in [
+      ("3840:1648:0:256", 52),
+      ("3840:1646:0:258", 14),
+      ("3840:2160:0:0", 40),
+      ("3838:2160:2:0", 26),
+    ] {
+      values.extend(vec![crop.to_string(); count]);
+    }
+    assert_eq!(majority_crop(&values, W, H), None);
   }
 
   #[test]
