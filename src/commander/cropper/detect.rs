@@ -27,7 +27,7 @@ pub fn detect_black_bars(file: &str) -> Option<(String, f64)> {
     return None;
   }
   let crops = sample_crops(file, &seek_times(duration))?;
-  let crop = majority_crop(&crops)?;
+  let crop = majority_crop(&crops, width, height)?;
 
   if is_full_frame(&crop, width, height) {
     None

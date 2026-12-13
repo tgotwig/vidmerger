@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Black bars are cropped even when `cropdetect` reads them a few pixels apart from scene to scene. Readings within 1% of the frame size now count as the same bars, so 4K films with dark scenes are cropped too.
 - MP4 files with chapters are copied again instead of re-encoded (#178). FFmpeg stores chapters as a data track, which forced a conversion before. Files with the same data tracks (chapters or timecode) are now copied, and the output gets no timecode track.
 
 ## 🎉 [0.4.4] - 2026-12-04

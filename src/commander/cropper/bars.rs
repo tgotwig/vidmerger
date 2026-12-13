@@ -83,16 +83,45 @@ pub fn parse_crop_values(log: &str) -> Vec<String> {
     .collect()
 }
 
-/// Returns the crop value only when every sampled frame agrees on it. A clip that mixes
 /// Share of sampled frames that must agree on the same bars before the video is cropped.
 /// Most of a film can be letterboxed while a few scenes are full frame, so requiring every frame
 /// to agree would skip the whole film. The few full-frame scenes are the minority and are not
 /// the majority value, so they are not what decides the crop.
 pub const MIN_AGREEING_SHARE: f64 = 0.5;
 
-/// Returns the crop value that at least `MIN_AGREEING_SHARE` of the sampled frames agree on, or
-/// `None` when no value is that common (e.g. a clip with an even mix of framings).
-pub fn majority_crop(values: &[String]) -> Option<String> {
+/// How far (as a share of the frame width or height) an edge of a reading may be from the chosen
+/// crop and still agree with it. `cropdetect` reads the same bars a few pixels apart from scene to
+/// scene, e.g. `3840:1648:0:256` and `3840:1644:0:258` in a 4K film, because dark picture edges look
+/// like bars. 1% is about 22 px of a 2160 px height.
+pub const EDGE_TOLERANCE_SHARE: f64 = 0.01;
+
+/// The `(left, top, right, bottom)` edges of a `w:h:x:y` crop value.
+fn crop_edges(value: &str) -> Option<(i64, i64, i64, i64)> {
+  let parts: Vec<i64> = value.split(':').filter_map(|p| p.parse().ok()).collect();
+  let [w, h, x, y] = parts[..] else {
+    return None;
+  };
+  Some((x, y, x + w, y + h))
+}
+
+/// True when every edge of `a` is within the tolerance of the same edge of `b`.
+fn crops_agree(a: &str, b: &str, width: u32, height: u32) -> bool {
+  let (Some(a), Some(b)) = (crop_edges(a), crop_edges(b)) else {
+    return false;
+  };
+  let horizontal = (f64::from(width) * EDGE_TOLERANCE_SHARE) as i64;
+  let vertical = (f64::from(height) * EDGE_TOLERANCE_SHARE) as i64;
+  (a.0 - b.0).abs() <= horizontal
+    && (a.1 - b.1).abs() <= vertical
+    && (a.2 - b.2).abs() <= horizontal
+    && (a.3 - b.3).abs() <= vertical
+}
+
+/// Returns the most common crop value of a `width` x `height` video, when at least
+/// `MIN_AGREEING_SHARE` of the sampled frames agree with it. A frame agrees when each of its edges
+/// is within `EDGE_TOLERANCE_SHARE` of the frame size. Returns `None` when no value is that common
+/// (e.g. a clip with an even mix of framings), or when two different framings are equally common.
+pub fn majority_crop(values: &[String], width: u32, height: u32) -> Option<String> {
   if values.is_empty() {
     return None;
   }
@@ -101,14 +130,25 @@ pub fn majority_crop(values: &[String]) -> Option<String> {
     *counts.entry(value.as_str()).or_default() += 1;
   }
   let top_count = counts.values().copied().max()?;
-  // A tie for the top count is not a majority, so no crop is chosen. `max_by_key` alone would
-  // pick one of the tied values by its position in the list, which is not evidence.
-  let mut leaders = counts.iter().filter(|(_, count)| **count == top_count);
-  let (crop, count) = leaders.next()?;
-  if leaders.next().is_some() {
+  // A tie between two different framings is not a majority, so no crop is chosen. A tie between
+  // two readings of the same bars (a few pixels apart) is fine: the first one is taken.
+  let leaders: Vec<&str> = counts
+    .iter()
+    .filter(|(_, count)| **count == top_count)
+    .map(|(crop, _)| *crop)
+    .collect();
+  let crop = leaders[0];
+  if leaders
+    .iter()
+    .any(|other| !crops_agree(crop, other, width, height))
+  {
     return None;
   }
-  let share = *count as f64 / values.len() as f64;
+  let agreeing = values
+    .iter()
+    .filter(|value| crops_agree(crop, value, width, height))
+    .count();
+  let share = agreeing as f64 / values.len() as f64;
   (share >= MIN_AGREEING_SHARE).then(|| crop.to_string())
 }
 
@@ -259,10 +299,17 @@ mod test_parse_crop_values {
 mod test_majority_crop {
   use super::majority_crop;
 
+  /// The frame size of the 4K films the readings below come from.
+  const W: u32 = 3840;
+  const H: u32 = 2160;
+
   #[test]
   fn returns_the_crop_when_every_frame_agrees() {
     let values: Vec<String> = ["320:180:0:30", "320:180:0:30"].map(String::from).to_vec();
-    assert_eq!(majority_crop(&values), Some("320:180:0:30".to_string()));
+    assert_eq!(
+      majority_crop(&values, 320, 240),
+      Some("320:180:0:30".to_string())
+    );
   }
 
   #[test]
@@ -270,7 +317,10 @@ mod test_majority_crop {
     // 9 letterboxed samples and 1 full-frame sample: 90% agree, so the bars are cropped.
     let mut values: Vec<String> = vec!["3840:1608:0:276".to_string(); 9];
     values.push("3840:2160:0:0".to_string());
-    assert_eq!(majority_crop(&values), Some("3840:1608:0:276".to_string()));
+    assert_eq!(
+      majority_crop(&values, W, H),
+      Some("3840:1608:0:276".to_string())
+    );
   }
 
   #[test]
@@ -278,7 +328,10 @@ mod test_majority_crop {
     // Measured on a 2h22m film: 136 of 198 readings were the letterbox (about 69%).
     let mut values: Vec<String> = vec!["3840:1608:0:276".to_string(); 136];
     values.extend(vec!["3828:1608:12:276".to_string(); 62]);
-    assert_eq!(majority_crop(&values), Some("3840:1608:0:276".to_string()));
+    assert_eq!(
+      majority_crop(&values, W, H),
+      Some("3840:1608:0:276".to_string())
+    );
   }
 
   #[test]
@@ -286,7 +339,10 @@ mod test_majority_crop {
     // Measured on a 2h24m film: 114 of 198 readings were the letterbox (about 58%).
     let mut values: Vec<String> = vec!["3840:1608:0:276".to_string(); 114];
     values.extend(vec!["3418:1608:0:276".to_string(); 84]);
-    assert_eq!(majority_crop(&values), Some("3840:1608:0:276".to_string()));
+    assert_eq!(
+      majority_crop(&values, W, H),
+      Some("3840:1608:0:276".to_string())
+    );
   }
 
   #[test]
@@ -294,7 +350,7 @@ mod test_majority_crop {
     // Both crops appear 50 times, so neither is the agreed crop.
     let mut values: Vec<String> = vec!["3840:1608:0:276".to_string(); 50];
     values.extend(vec!["3418:1608:0:276".to_string(); 50]);
-    assert_eq!(majority_crop(&values), None);
+    assert_eq!(majority_crop(&values, W, H), None);
   }
 
   #[test]
@@ -302,11 +358,61 @@ mod test_majority_crop {
     let values: Vec<String> = ["320:180:0:30", "320:240:0:0", "300:180:10:30"]
       .map(String::from)
       .to_vec();
-    assert_eq!(majority_crop(&values), None);
+    assert_eq!(majority_crop(&values, 320, 240), None);
+  }
+
+  #[test]
+  fn bars_read_a_few_pixels_apart_are_cropped() {
+    // Measured on a 2h9m 4K video: the most common reading is only 45 of 192 (23%), but 136
+    // readings are within 1% of it, so the bars are cropped.
+    let mut values = Vec::new();
+    for (crop, count) in [
+      ("3840:1648:0:256", 45),
+      ("3840:1646:0:256", 23),
+      ("3840:1646:0:258", 17),
+      ("3840:1644:0:258", 15),
+      ("3840:1642:0:256", 12),
+      ("3840:1636:0:262", 6),
+      ("3840:1616:0:280", 6),
+      ("3840:1612:0:280", 6),
+      ("3840:1672:0:244", 3),
+      ("3840:1650:0:256", 3),
+      ("3840:1620:0:278", 3),
+      ("3832:1648:8:256", 3),
+      ("3812:1646:0:258", 3),
+      ("3812:1644:28:258", 3),
+      ("3634:1646:206:256", 3),
+      ("3618:1646:0:256", 3),
+      ("3510:1646:0:256", 3),
+      ("3214:1646:26:258", 3),
+      ("3152:1646:688:258", 3),
+    ] {
+      values.extend(vec![crop.to_string(); count]);
+    }
+    assert_eq!(
+      majority_crop(&values, W, H),
+      Some("3840:1648:0:256".to_string())
+    );
+  }
+
+  #[test]
+  fn a_tie_between_two_readings_of_the_same_bars_is_cropped() {
+    let mut values: Vec<String> = vec!["3840:1648:0:256".to_string(); 50];
+    values.extend(vec!["3840:1646:0:256".to_string(); 50]);
+    assert!(majority_crop(&values, W, H).is_some());
+  }
+
+  #[test]
+  fn readings_farther_apart_than_the_tolerance_do_not_agree() {
+    // 30 px is more than 1% of 2160 px, so these are two framings and neither is the majority.
+    let mut values: Vec<String> = vec!["3840:1600:0:280".to_string(); 40];
+    values.extend(vec!["3840:1660:0:250".to_string(); 30]);
+    values.extend(vec!["3840:2160:0:0".to_string(); 30]);
+    assert_eq!(majority_crop(&values, W, H), None);
   }
 
   #[test]
   fn returns_none_for_no_values() {
-    assert_eq!(majority_crop(&[]), None);
+    assert_eq!(majority_crop(&[], W, H), None);
   }
 }
