@@ -99,8 +99,9 @@ fn secondary_video(streams: &[MediaStream]) -> Vec<(String, bool)> {
 }
 
 /// Decides how each input is merged. An input is copied only when its audio has the codec the
-/// output format needs, the shared profile, it has no extra streams (e.g. `tmcd`), and its video
-/// has the most common size (`sizes`). Other inputs are converted and scaled to that size.
+/// output format needs, the shared profile, its streams (data streams like a chapter track or
+/// `tmcd` included) match the first input's, it has no other extra streams (e.g. attachments), and
+/// its video has the most common size (`sizes`). Other inputs are converted and scaled to that size.
 /// With `force_convert`, every input is converted.
 pub fn plan_merge(
   probes: &[Vec<MediaStream>],
@@ -164,17 +165,26 @@ pub fn plan_merge(
         Some(p.sample_rate) == stream.sample_rate && Some(p.channels) == stream.channels
       })
   };
-  // The ordered video, audio and subtitle streams (kind and codec) of an input. For `-c copy`
-  // concatenation every input must have the same streams in the same order. An input that
-  // differs must be converted.
-  let stream_layout = |streams: &[MediaStream]| -> Vec<(String, String)> {
+  // The ordered video, audio, subtitle and data streams (kind and codec) of an input. For `-c copy`
+  // concatenation every input must have the same streams in the same order, because the concat
+  // demuxer matches streams by their index. An input that differs must be converted. Data streams
+  // (e.g. the chapter track FFmpeg writes into MP4 files, or `tmcd`) count too, but the merge drops
+  // them. Data streams of cropped inputs are left out: the cropper writes only video, audio and
+  // subtitles, and the data streams its muxer adds come last, so they move no other stream.
+  let stream_layout = |streams: &[MediaStream], is_cropped: bool| -> Vec<(String, String)> {
     streams
       .iter()
-      .filter(|s| matches!(s.kind.as_str(), "video" | "audio" | "subtitle"))
+      .filter(|s| {
+        matches!(s.kind.as_str(), "video" | "audio" | "subtitle")
+          || (s.kind == "data" && !is_cropped)
+      })
       .map(|s| (s.kind.clone(), s.codec.clone()))
       .collect()
   };
-  let reference_layout = probes.first().map(|streams| stream_layout(streams));
+  let reference_layout = probes
+    .first()
+    .zip(cropped.first())
+    .map(|(streams, &is_cropped)| stream_layout(streams, is_cropped));
   // Per input: (needs conversion, silent audio needed).
   let decisions: Vec<(bool, bool)> = probes
     .iter()
@@ -184,17 +194,16 @@ pub fn plan_merge(
     .map(|(((streams, size), own_audio_tracks), &is_cropped)| {
       let has_audio = streams.iter().any(|s| s.kind == "audio");
       let has_video = streams.iter().any(|s| s.kind == "video");
-      // Data streams (e.g. `tmcd`) cannot be copied into the output, so they force a conversion.
-      // The cropper writes only video, audio and subtitles, so a cropped input never has them.
-      let has_extra = !is_cropped
-        && streams
-          .iter()
-          .any(|s| !matches!(s.kind.as_str(), "audio" | "video" | "subtitle"));
+      // Other streams (e.g. attachments) cannot be copied into the output, so they force a
+      // conversion. Data streams are handled by the layout check below.
+      let has_extra = streams
+        .iter()
+        .any(|s| !matches!(s.kind.as_str(), "audio" | "video" | "subtitle" | "data"));
       let audio_fits = streams
         .iter()
         .filter(|s| s.kind == "audio")
         .all(matches_profile);
-      let layout_differs = reference_layout.as_ref() != Some(&stream_layout(streams));
+      let layout_differs = reference_layout.as_ref() != Some(&stream_layout(streams, is_cropped));
       let own_secondary = secondary_video(streams);
       // Frames of different sizes cannot be stream-copied together, so they are converted.
       let size_differs = target_size.is_some() && size.is_some() && *size != target_size;
@@ -376,6 +385,48 @@ mod test_plan_merge {
           silent_audio: false
         }
       ]
+    );
+  }
+
+  #[test]
+  fn copies_a_single_input_with_a_chapter_track() {
+    // FFmpeg writes chapters into MP4 files as a text track, which ffprobe reports as `bin_data`.
+    let probes = vec![vec![video(), aac_stereo_48k(), stream("data", "bin_data")]];
+    assert_eq!(plan_merge(&probes, false).actions, vec![InputAction::Copy]);
+  }
+
+  #[test]
+  fn copies_inputs_with_the_same_data_streams() {
+    let probes = vec![
+      vec![video(), aac_stereo_48k(), stream("data", "bin_data")],
+      vec![video(), aac_stereo_48k(), stream("data", "bin_data")],
+    ];
+    assert_eq!(
+      plan_merge(&probes, false).actions,
+      vec![InputAction::Copy, InputAction::Copy]
+    );
+  }
+
+  #[test]
+  fn converts_inputs_whose_data_streams_differ() {
+    let probes = vec![
+      vec![video(), aac_stereo_48k(), stream("data", "bin_data")],
+      vec![video(), aac_stereo_48k(), stream("data", "tmcd")],
+    ];
+    assert!(plan_merge(&probes, false)
+      .actions
+      .iter()
+      .all(|action| matches!(action, InputAction::Convert { .. })));
+  }
+
+  #[test]
+  fn converts_an_input_with_an_attachment() {
+    let probes = vec![vec![video(), aac_stereo_48k(), stream("attachment", "ttf")]];
+    assert_eq!(
+      plan_merge(&probes, false).actions,
+      vec![InputAction::Convert {
+        silent_audio: false
+      }]
     );
   }
 

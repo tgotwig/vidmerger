@@ -55,6 +55,12 @@ pub fn merge(
     "1",
     "-c",
     "copy",
+    // Streams of unknown type (e.g. a `tmcd` track after the concat demuxer) are dropped, because
+    // no output format can hold them. `-write_tmcd 0` stops the MP4/MOV muxer from adding a `tmcd`
+    // track again, like the conversion does. Chapters come from the `chapters` file.
+    "-ignore_unknown",
+    "-write_tmcd",
+    "0",
   ];
   let cover_flags: Vec<String> = attached_covers
     .iter()

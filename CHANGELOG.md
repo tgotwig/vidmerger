@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Temporary folders are now named `vidmerger-run-<id>`, so `--scan` can tell them apart from folders of other programs. Older folders are still found by the files Vidmerger writes into them.
 
+### Fixed
+
+- MP4 files with chapters are copied again instead of re-encoded (#178). FFmpeg stores chapters as a data track, which forced a conversion before. Files with the same data tracks (chapters or timecode) are now copied, and the output gets no timecode track.
+
 ## 🎉 [0.4.4] - 2026-12-04
 
 ### Changed

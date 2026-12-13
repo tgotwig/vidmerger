@@ -435,4 +435,119 @@ mod test_merge_integration {
     let audio_tracks = streams.iter().filter(|s| s.kind == "audio").count();
     assert_eq!(audio_tracks, 2, "expected two audio tracks in {streams:?}");
   }
+
+  /// Plans and runs the merge of `files` into `merged.mp4` in `dir`. Returns the plan and the
+  /// output path after asserting that the merge succeeded.
+  fn plan_and_merge(dir: &Path, files: &[String]) -> (MergePlan, PathBuf) {
+    let probes: Vec<Vec<MediaStream>> = files
+      .iter()
+      .map(|path| probe_streams(path).unwrap())
+      .collect();
+    let sizes = vec![None; files.len()];
+    let cropped = vec![false; files.len()];
+    let plan = plan_merge(&probes, &sizes, &cropped, "mp4", false);
+    let concat_list = dir.join("list.txt");
+    let chapters = dir.join("chapters.txt");
+    fs::write(&chapters, ";FFMETADATA1\n").unwrap();
+    let output = dir.join("merged.mp4");
+    let inputs_with_durations: Vec<(String, f64)> =
+      files.iter().map(|file| (file.clone(), 1.0)).collect();
+    let result = run_plan(
+      &plan,
+      &inputs_with_durations,
+      dir,
+      concat_list.to_str().unwrap(),
+      output.to_str().unwrap(),
+      chapters.to_str().unwrap(),
+      files.len() as f64,
+    );
+    assert!(
+      result.status.success(),
+      "{}",
+      String::from_utf8_lossy(&result.stderr)
+    );
+    (plan, output)
+  }
+
+  #[test]
+  fn merge_copies_clips_with_a_chapter_track_and_a_cover() {
+    // FFmpeg writes chapters into MP4 files as a text track (a `bin_data` data stream), placed
+    // before the cover. Such clips are copied, not converted, and the cover stays.
+    let dir = TempDir::new("chapter-track");
+    let meta = dir.0.join("meta.txt");
+    fs::write(
+      &meta,
+      ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=A\n",
+    )
+    .unwrap();
+    let with_cover = dir.0.join("with-cover.mp4");
+    make_clip_with_cover(&with_cover, 48_000);
+    let files: Vec<String> = ["1 - first.mp4", "2 - second.mp4"]
+      .iter()
+      .map(|name| {
+        let path = dir.0.join(name);
+        let status = Command::new("ffmpeg")
+          .args(["-v", "error", "-y", "-i"])
+          .arg(&with_cover)
+          .arg("-i")
+          .arg(&meta)
+          .args(["-map", "0", "-map_metadata", "1", "-c", "copy"])
+          .arg(&path)
+          .status()
+          .expect("ffmpeg must be installed");
+        assert!(status.success(), "failed to add the chapter track");
+        path.to_str().unwrap().to_string()
+      })
+      .collect();
+    let kinds: Vec<String> = probe_streams(&files[0])
+      .unwrap()
+      .iter()
+      .map(|s| s.kind.clone())
+      .collect();
+    assert_eq!(kinds, ["video", "audio", "data", "video"]);
+
+    let (plan, output) = plan_and_merge(&dir.0, &files);
+    assert_eq!(plan.actions, vec![InputAction::Copy, InputAction::Copy]);
+    let streams = probe_streams(output.to_str().unwrap()).unwrap();
+    assert!(
+      streams.iter().any(|s| s.kind == "video" && s.attached_pic),
+      "expected the cover in {streams:?}"
+    );
+  }
+
+  #[test]
+  fn merge_copies_mov_clips_with_a_timecode_track() {
+    // A `tmcd` track turns into a stream of unknown type in the concat demuxer, which no output
+    // format can hold. The merge drops it, so such clips are copied too.
+    let dir = TempDir::new("timecode-track");
+    let files: Vec<String> = ["1 - first.mov", "2 - second.mov"]
+      .iter()
+      .map(|name| {
+        let path = dir.0.join(name);
+        let status = Command::new("ffmpeg")
+          .args(["-v", "error", "-y"])
+          .args(["-f", "lavfi", "-i", "testsrc=d=1:s=160x120:r=25"])
+          .args(["-f", "lavfi", "-i", "sine=f=440:d=1"])
+          .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+          .args(["-timecode", "01:00:00:00", "-shortest"])
+          .arg(&path)
+          .status()
+          .expect("ffmpeg must be installed");
+        assert!(status.success(), "failed to create the timecode test clip");
+        path.to_str().unwrap().to_string()
+      })
+      .collect();
+    assert!(probe_streams(&files[0])
+      .unwrap()
+      .iter()
+      .any(|s| s.kind == "data"));
+
+    let (plan, output) = plan_and_merge(&dir.0, &files);
+    assert_eq!(plan.actions, vec![InputAction::Copy, InputAction::Copy]);
+    let seconds = get_media_seconds(output.to_str().unwrap()).unwrap();
+    assert!(
+      (seconds - 2.0).abs() < 0.3,
+      "expected about 2s, got {seconds}"
+    );
+  }
 }
