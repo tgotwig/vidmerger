@@ -2,22 +2,35 @@ mod chapters;
 mod plan;
 mod run;
 
-use crate::commander::_cmd::{self, MediaStream};
+use crate::commander::_cmd::{self, InputChapter, MediaStream};
 use crate::commander::cropper;
 use crate::helper::str_helper::blue;
-use chapters::{chapter_bounds_ms, extract_title};
+use chapters::{end_at_next_start, extract_title, ffmetadata, keeps_chapter_ends, plan_chapters};
 use plan::plan_merge;
 use run::run_plan;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
+/// Lists the chapters stored in each input. Call it on the original inputs, before the FPS
+/// changer or the cropper write new files without them.
+pub fn probe_input_chapters(paths: &[String]) -> Vec<Vec<InputChapter>> {
+  paths
+    .iter()
+    .map(|path| {
+      _cmd::probe_chapters(path).unwrap_or_else(|err| panic!("❌ Probing {path} failed: {err}"))
+    })
+    .collect()
+}
+
 /// Merges the inputs into `output`. Inputs are assumed to share one video codec (all H.264 or
-/// all HEVC), so only audio and stream differences cause a conversion.
+/// all HEVC), so only audio and stream differences cause a conversion. `input_chapters` holds
+/// the chapters of each original input (see `probe_input_chapters`), in the merge order.
 pub fn merge(
   input: String,
   output: String,
   files_to_merge_as_strings: Vec<String>,
+  input_chapters: Vec<Vec<InputChapter>>,
   cropped: Vec<bool>,
   file_format: &str,
   tmp_dir: PathBuf,
@@ -42,16 +55,17 @@ pub fn merge(
     .cloned()
     .zip(durations.iter().copied())
     .collect();
-  let bounds = chapter_bounds_ms(&durations);
-
-  let mut metadata_string = String::from(";FFMETADATA1\n");
-  for (path, (start_ms, end_ms)) in files_to_merge_as_strings.iter().zip(bounds) {
-    let title = extract_title(path, file_format);
-    metadata_string.push_str(&format!(
-      "\n[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n",
-      start_ms, end_ms, title
-    ));
+  // Each input's own chapters are kept. An input without chapters becomes one chapter named
+  // after its file.
+  let file_titles: Vec<String> = files_to_merge_as_strings
+    .iter()
+    .map(|path| extract_title(path, file_format))
+    .collect();
+  let mut chapters = plan_chapters(&file_titles, &durations, &input_chapters);
+  if !keeps_chapter_ends(file_format) {
+    chapters = end_at_next_start(chapters);
   }
+  let metadata_string = ffmetadata(&chapters);
   let mut file_path = tmp_dir.clone();
   file_path.push("chapters.txt");
   println!("📖 Chapters file: {}", blue(file_path.to_string_lossy()));

@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Chapters of the inputs are no longer lost (#109). Each input still becomes one chapter named after its file, and its own chapters are added as they are, moved to where that input starts. MP4 and MOV store only start times, so there a chapter ends where the next one starts.
+- Chapter titles with `=`, `;`, `#` or `\` are written correctly. Before, these characters broke or cut the title.
 - Black bars are cropped even when `cropdetect` reads them a few pixels apart from scene to scene. Readings within 1% of the frame size now count as the same bars, so 4K films with dark scenes are cropped too.
 - MP4 files with chapters are copied again instead of re-encoded (#178). FFmpeg stores chapters as a data track, which forced a conversion before. Files with the same data tracks (chapters or timecode) are now copied, and the output gets no timecode track.
 
