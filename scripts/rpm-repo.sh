@@ -1,5 +1,6 @@
 #!/bin/sh
 # Builds a signed DNF repository in <SITE_DIR>/rpm from the .rpm files in <SITE_DIR>/rpm/packages.
+# zypper (openSUSE) reads the same repository and the same vidmerger.repo file.
 # Needs createrepo_c (package createrepo-c) and gpg with exactly one secret key, which signs the repository.
 # Result:
 #   rpm/repodata/ (with repomd.xml.asc, the signature dnf checks with repo_gpgcheck)

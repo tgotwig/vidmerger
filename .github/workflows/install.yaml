@@ -70,6 +70,26 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-arm-zypper:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # openSUSE reads the same RPM repository as DNF. It runs with docker, like Alpine, so checkout needs no tools in the image
+      - name: Install Vidmerger
+        run: |
+          docker run -d --name opensuse opensuse/tumbleweed:latest sleep infinity
+          docker exec opensuse sh -euc '
+            zypper --non-interactive addrepo --refresh https://tgotwig.github.io/vidmerger/vidmerger.repo
+            zypper --non-interactive --gpg-auto-import-keys install vidmerger
+          '
+      - name: Verify installation
+        run: |
+          docker exec opensuse ffmpeg -version
+          docker exec opensuse vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(docker exec opensuse vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-curl:
     runs-on: ubuntu-latest
     steps:
@@ -158,6 +178,26 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
+  install-linux-x64-zypper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # openSUSE reads the same RPM repository as DNF. It runs with docker, like Alpine, so checkout needs no tools in the image
+      - name: Install Vidmerger
+        run: |
+          docker run -d --name opensuse opensuse/tumbleweed:latest sleep infinity
+          docker exec opensuse sh -euc '
+            zypper --non-interactive addrepo --refresh https://tgotwig.github.io/vidmerger/vidmerger.repo
+            zypper --non-interactive --gpg-auto-import-keys install vidmerger
+          '
+      - name: Verify installation
+        run: |
+          docker exec opensuse ffmpeg -version
+          docker exec opensuse vidmerger --version
+          # 🔎 Check if version from Cargo.toml matches with binary
+          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(docker exec opensuse vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
   install-linux-x64-cargo:
     runs-on: ubuntu-latest
     steps:
