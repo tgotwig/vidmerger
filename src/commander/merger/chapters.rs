@@ -119,7 +119,11 @@ fn chapter_bounds_ms(durations: &[f64]) -> Vec<(i64, i64)> {
 /// Returns an empty string when the name has no `-`. If the extension is missing, the rest of
 /// the name is returned.
 pub fn extract_title(path: &str, file_format: &str) -> String {
-  let file_name = path.split('/').next_back().unwrap_or("");
+  // `file_name` knows the separators of the system, e.g. `\` and `/` on Windows.
+  let file_name = std::path::Path::new(path)
+    .file_name()
+    .and_then(|name| name.to_str())
+    .unwrap_or("");
   let mut parts = file_name.splitn(2, '-');
   parts.next(); // Skip the part before the first '-'
   let content_with_extension = parts.next().unwrap_or("").trim();
@@ -438,6 +442,13 @@ mod test_extract_title {
   fn test_extract_title_with_different_format() {
     let path = "path/to/video-Title of Video.avi";
     assert_eq!(extract_title(path, "mp4"), "Title of Video.avi");
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn test_extract_title_with_a_windows_path() {
+    let path = r"C:\Temp\vidmerger-run-ab12cd34\cropper\1 - Clip A.mp4";
+    assert_eq!(extract_title(path, "mp4"), "Clip A");
   }
 
   #[test]
