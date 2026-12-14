@@ -99,8 +99,8 @@ fn secondary_video(streams: &[MediaStream]) -> Vec<(String, bool)> {
 }
 
 /// Decides how each input is merged. An input is copied only when its audio has the codec the
-/// output format needs, the shared profile, its streams (data streams like a chapter track or
-/// `tmcd` included) match the first input's, it has no other extra streams (e.g. attachments), and
+/// output format needs, the shared profile, its streams (data streams like `tmcd` included, unless
+/// they come last) match the first input's, it has no other extra streams (e.g. attachments), and
 /// its video has the most common size (`sizes`). Other inputs are converted and scaled to that size.
 /// With `force_convert`, every input is converted.
 pub fn plan_merge(
@@ -167,17 +167,21 @@ pub fn plan_merge(
   };
   // The ordered video, audio, subtitle and data streams (kind and codec) of an input. For `-c copy`
   // concatenation every input must have the same streams in the same order, because the concat
-  // demuxer matches streams by their index. An input that differs must be converted. Data streams
-  // (e.g. the chapter track FFmpeg writes into MP4 files, or `tmcd`) count too, but the merge drops
-  // them. Data streams of cropped inputs are left out: the cropper writes only video, audio and
-  // subtitles, and the data streams its muxer adds come last, so they move no other stream.
+  // demuxer matches streams by their index. An input that differs must be converted. The merge
+  // drops data streams (e.g. the chapter track FFmpeg writes into MP4 files, or `tmcd`). Data
+  // streams after the last video, audio or subtitle stream move no other stream, so they are left
+  // out, and inputs with and without chapters are still copied. A data stream between other
+  // streams counts. Data streams of cropped inputs are always left out: the cropper writes only
+  // video, audio and subtitles, and the data streams its muxer adds come last.
   let stream_layout = |streams: &[MediaStream], is_cropped: bool| -> Vec<(String, String)> {
-    streams
+    let is_media = |s: &MediaStream| matches!(s.kind.as_str(), "video" | "audio" | "subtitle");
+    let media_end = streams
       .iter()
-      .filter(|s| {
-        matches!(s.kind.as_str(), "video" | "audio" | "subtitle")
-          || (s.kind == "data" && !is_cropped)
-      })
+      .rposition(is_media)
+      .map_or(0, |last| last + 1);
+    streams[..media_end]
+      .iter()
+      .filter(|s| is_media(s) || (s.kind == "data" && !is_cropped))
       .map(|s| (s.kind.clone(), s.codec.clone()))
       .collect()
   };
@@ -370,10 +374,23 @@ mod test_plan_merge {
   }
 
   #[test]
-  fn converts_all_inputs_when_one_has_data_stream() {
+  fn copies_inputs_when_only_one_has_a_data_stream_at_the_end() {
+    // A chapter track comes last, so it moves no other stream. The merge drops it.
+    let probes = vec![
+      vec![video(), aac_stereo_48k(), stream("data", "bin_data")],
+      vec![video(), aac_stereo_48k()],
+    ];
+    assert_eq!(
+      plan_merge(&probes, false).actions,
+      vec![InputAction::Copy, InputAction::Copy]
+    );
+  }
+
+  #[test]
+  fn converts_all_inputs_when_a_data_stream_sits_between_other_streams() {
     let probes = vec![
       vec![video(), aac_stereo_48k()],
-      vec![video(), aac_stereo_48k(), stream("data", "tmcd")],
+      vec![video(), stream("data", "tmcd"), aac_stereo_48k()],
     ];
     assert_eq!(
       plan_merge(&probes, false).actions,
@@ -408,15 +425,15 @@ mod test_plan_merge {
   }
 
   #[test]
-  fn converts_inputs_whose_data_streams_differ() {
+  fn copies_inputs_whose_data_streams_at_the_end_differ() {
     let probes = vec![
       vec![video(), aac_stereo_48k(), stream("data", "bin_data")],
       vec![video(), aac_stereo_48k(), stream("data", "tmcd")],
     ];
-    assert!(plan_merge(&probes, false)
-      .actions
-      .iter()
-      .all(|action| matches!(action, InputAction::Convert { .. })));
+    assert_eq!(
+      plan_merge(&probes, false).actions,
+      vec![InputAction::Copy, InputAction::Copy]
+    );
   }
 
   #[test]
@@ -756,9 +773,9 @@ mod test_plan_merge {
   }
 
   #[test]
-  fn an_uncropped_input_with_an_extra_stream_is_still_converted() {
+  fn an_uncropped_input_with_a_data_stream_between_other_streams_is_still_converted() {
     let probes = vec![
-      vec![video(), aac_stereo_48k(), stream("data", "tmcd")],
+      vec![video(), stream("data", "tmcd"), aac_stereo_48k()],
       vec![video(), aac_stereo_48k()],
     ];
     let sizes = [None, None];

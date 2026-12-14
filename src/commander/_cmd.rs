@@ -53,14 +53,17 @@ pub fn merge(
     chapters,
     "-map",
     "0",
+    "-map",
+    "-0:d",
     "-map_metadata",
     "1",
     "-map_chapters",
     "1",
     "-c",
     "copy",
-    // Streams of unknown type (e.g. a `tmcd` track after the concat demuxer) are dropped, because
-    // no output format can hold them. `-write_tmcd 0` stops the MP4/MOV muxer from adding a `tmcd`
+    // Data streams are dropped (`-map -0:d`): the chapters come from the `chapters` file, and the
+    // MP4 muxer writes its own chapter track. Streams of unknown type (e.g. a `tmcd` track after
+    // the concat demuxer) are dropped too, because no output format can hold them. `-write_tmcd 0` stops the MP4/MOV muxer from adding a `tmcd`
     // track again, like the conversion does. Chapters come from the `chapters` file.
     "-ignore_unknown",
     "-write_tmcd",
