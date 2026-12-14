@@ -16,7 +16,7 @@ use helper::io_helper::output_is_ready;
 use helper::io_helper::remove_file;
 use helper::io_helper::shutdown;
 use helper::io_helper::wait_for_enter_or_esc_key;
-use helper::scan_helper::scan_report;
+use helper::scan_helper::{clean_report, find_tmp_dirs, scan_report};
 use helper::str_helper::split;
 use lazy_static::lazy_static;
 use path_slash::PathExt;
@@ -35,9 +35,27 @@ fn main() -> Result<(), Error> {
   let matches = Cli::init().get_matches();
   // The scan only reads the temp folder, so it needs neither ffmpeg nor a target folder.
   if matches.get_flag("scan") {
-    let report = scan_report(&env::temp_dir())?;
+    let base = env::temp_dir();
+    let report = scan_report(&base, &find_tmp_dirs(&base)?);
     print!("{}", report.text);
     // Like `du`: show what could be measured, but fail when some files could not be read.
+    if !report.complete {
+      process::exit(1);
+    }
+    return Ok(());
+  }
+  // Like the scan, the cleanup only touches the temp folder. It lists what it will delete first.
+  if matches.get_flag("clean") {
+    let base = env::temp_dir();
+    // One list for both the confirmation and the removal, so a folder that appears while the
+    // question is open is not deleted unseen.
+    let dirs = find_tmp_dirs(&base)?;
+    if !matches.get_flag("yes") && !dirs.is_empty() {
+      print!("{}", scan_report(&base, &dirs).text);
+      wait_for_enter_or_esc_key();
+    }
+    let report = clean_report(&base, &dirs);
+    print!("{}", report.text);
     if !report.complete {
       process::exit(1);
     }

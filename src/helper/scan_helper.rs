@@ -122,17 +122,16 @@ pub struct ScanReport {
   pub complete: bool,
 }
 
-/// Builds the `--scan` report for the temporary folders inside `base`: each folder with its size,
-/// then the total. A size that misses unreadable files is shown as `at least` with a ⚠️.
-/// Returns `Err` if `base` cannot be read.
-pub fn scan_report(base: &Path) -> io::Result<ScanReport> {
-  let dirs = find_tmp_dirs(base)?;
+/// Builds the `--scan` report for `dirs`, the temporary folders inside `base` (see
+/// `find_tmp_dirs`): each folder with its size, then the total. A size that misses unreadable
+/// files is shown as `at least` with a ⚠️.
+pub fn scan_report(base: &Path, dirs: &[PathBuf]) -> ScanReport {
   let base_shown = blue(base.to_slash_lossy());
   if dirs.is_empty() {
-    return Ok(ScanReport {
+    return ScanReport {
       text: format!("✨ No Vidmerger temporary files in {base_shown}\n"),
       complete: true,
-    });
+    };
   }
 
   let sizes: Vec<DirSize> = dirs.iter().map(|dir| dir_size(dir)).collect();
@@ -157,7 +156,57 @@ pub fn scan_report(base: &Path) -> io::Result<ScanReport> {
     format_size(sizes.iter().map(|size| size.bytes).sum()),
     dirs.len()
   );
-  Ok(ScanReport { text, complete })
+  ScanReport { text, complete }
+}
+
+/// Deletes `dirs`, the temporary folders inside `base` (see `find_tmp_dirs`), and builds the
+/// `--clean` report: each removed folder with its size, then the space freed. Only the given
+/// folders are deleted, so a confirmed list cannot grow. `complete` is false when a folder could
+/// not be removed, or its size could not be fully measured.
+pub fn clean_report(base: &Path, dirs: &[PathBuf]) -> ScanReport {
+  let base_shown = blue(base.to_slash_lossy());
+  if dirs.is_empty() {
+    return ScanReport {
+      text: format!("✨ No Vidmerger temporary files in {base_shown}\n"),
+      complete: true,
+    };
+  }
+
+  let mut text = format!("🧹 Removing Vidmerger temporary files in {base_shown}:\n");
+  let mut freed = 0;
+  let mut removed = 0;
+  let mut complete = true;
+  for dir in dirs {
+    // Measured before the removal, because afterwards there is nothing left to measure.
+    let size = dir_size(dir);
+    match fs::remove_dir_all(dir) {
+      Ok(()) => {
+        removed += 1;
+        freed += size.bytes;
+        complete &= size.complete;
+        let at_least = if size.complete { "" } else { "≥" };
+        text += &format!(
+          "  {:>9}  {}\n",
+          format!("{at_least}{}", format_size(size.bytes)),
+          blue(dir.to_slash_lossy())
+        );
+      }
+      Err(err) => {
+        complete = false;
+        text += &format!(
+          "  ❌ Could not remove {}: {err}\n",
+          blue(dir.to_slash_lossy())
+        );
+      }
+    }
+  }
+  let folders = if removed == 1 { "folder" } else { "folders" };
+  let at_least = if complete { "" } else { "at least " };
+  text += &format!(
+    "💾 Freed: {at_least}{} in {removed} {folders}\n",
+    format_size(freed)
+  );
+  ScanReport { text, complete }
 }
 
 #[cfg(test)]
@@ -306,7 +355,7 @@ mod test_scan_integration {
     // root can read the folder anyway, then there is nothing to test.
     let readable_anyway = fs::read_dir(&locked).is_ok();
 
-    let report = scan_report(&base.0).unwrap();
+    let report = scan_report(&base.0, &find_tmp_dirs(&base.0).unwrap());
     // Unlock first, so the folder can be removed even if an assert fails.
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
     if readable_anyway {
@@ -338,7 +387,7 @@ mod test_scan_integration {
     fs::create_dir(&run).unwrap();
     fs::write(run.join("converted_0.mp4"), vec![0u8; 1500]).unwrap();
 
-    let report = scan_report(&base.0).unwrap();
+    let report = scan_report(&base.0, &find_tmp_dirs(&base.0).unwrap());
 
     assert!(report.complete);
     assert!(report.text.contains("Vidmerger temporary files in"));
@@ -349,9 +398,74 @@ mod test_scan_integration {
   }
 
   #[test]
+  fn clean_report_removes_only_vidmerger_folders_and_adds_up_the_freed_space() {
+    let base = TempDir::new("clean");
+    let run = base.0.join("vidmerger-run-aaaaaaaa");
+    fs::create_dir_all(run.join("cropper")).unwrap();
+    fs::write(run.join("cropper").join("clip.mp4"), vec![0u8; 1500]).unwrap();
+    fs::create_dir_all(base.0.join("legacy01").join("fps_changer")).unwrap();
+    fs::write(
+      base.0.join("legacy01").join("ffmpeg_input_file.txt"),
+      vec![0u8; 500],
+    )
+    .unwrap();
+    fs::create_dir(base.0.join("other123")).unwrap();
+
+    let report = clean_report(&base.0, &find_tmp_dirs(&base.0).unwrap());
+
+    assert!(report.complete);
+    assert!(!run.exists());
+    assert!(!base.0.join("legacy01").exists());
+    assert!(
+      base.0.join("other123").exists(),
+      "a folder of another program was removed"
+    );
+    assert!(
+      report.text.contains("vidmerger-run-aaaaaaaa"),
+      "{}",
+      report.text
+    );
+    assert!(
+      report.text.ends_with("💾 Freed: 2.0 KB in 2 folders\n"),
+      "{}",
+      report.text
+    );
+  }
+
+  #[test]
+  fn clean_report_removes_only_the_given_folders() {
+    // A folder that appears after the list was made (e.g. while the question is open) stays.
+    let base = TempDir::new("clean-given");
+    let listed = base.0.join("vidmerger-run-aaaaaaaa");
+    fs::create_dir(&listed).unwrap();
+    let dirs = find_tmp_dirs(&base.0).unwrap();
+    let later = base.0.join("vidmerger-run-bbbbbbbb");
+    fs::create_dir(&later).unwrap();
+
+    clean_report(&base.0, &dirs);
+
+    assert!(!listed.exists());
+    assert!(later.exists(), "a folder that was not listed was removed");
+  }
+
+  #[test]
+  fn clean_report_says_when_there_is_nothing() {
+    let base = TempDir::new("clean-empty");
+    let report = clean_report(&base.0, &find_tmp_dirs(&base.0).unwrap());
+    assert!(report.complete);
+    assert!(
+      report
+        .text
+        .starts_with("✨ No Vidmerger temporary files in"),
+      "{}",
+      report.text
+    );
+  }
+
+  #[test]
   fn scan_report_says_when_there_is_nothing() {
     let base = TempDir::new("empty");
-    let report = scan_report(&base.0).unwrap();
+    let report = scan_report(&base.0, &find_tmp_dirs(&base.0).unwrap());
     assert!(report.complete);
     assert!(report
       .text
