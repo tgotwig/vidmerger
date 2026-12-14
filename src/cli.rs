@@ -16,7 +16,7 @@ impl Cli {
   }
 }
 
-pub fn command() -> Command {
+fn command() -> Command {
   Command::new("vidmerger")
         .version("0.4.4")
         .author("Thomas Gotwig")
@@ -37,7 +37,7 @@ pub fn command() -> Command {
         ))
         .arg(Arg::new("TARGET_DIR")
             .help("Sets the input file to use")
-            .required_unless_present_any(["scan", "clean"])
+            .required(true)
             .index(1)
         )
         .arg(Arg::new("format")
@@ -71,20 +71,10 @@ pub fn command() -> Command {
             .help("Keeps the temporary files after the merge")
             .action(ArgAction::SetTrue)
         )
-        .arg(Arg::new("scan")
-            .long("scan")
-            .help("Lists the temporary folders of Vidmerger and their disk usage, then exits")
-            .action(ArgAction::SetTrue)
-        )
-        .arg(Arg::new("clean")
-            .long("clean")
-            .help("Deletes the temporary folders that --scan lists, then exits. Do not use it while another merge runs")
-            .action(ArgAction::SetTrue)
-        )
         .arg(Arg::new("yes")
             .long("yes")
             .short('y')
-            .help("Skips the confirmation of the merge order and of --clean")
+            .help("Skips confirmation of merge order")
             .action(ArgAction::SetTrue)
         )
         .arg(Arg::new("verbose")
