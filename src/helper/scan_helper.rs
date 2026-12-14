@@ -160,6 +160,57 @@ pub fn scan_report(base: &Path) -> io::Result<ScanReport> {
   Ok(ScanReport { text, complete })
 }
 
+/// Deletes the temporary folders inside `base` (the ones `--scan` lists) and builds the `--clean`
+/// report: each removed folder with its size, then the space freed. `complete` is false when a
+/// folder could not be removed, or its size could not be fully measured.
+/// Returns `Err` if `base` cannot be read.
+pub fn clean_report(base: &Path) -> io::Result<ScanReport> {
+  let dirs = find_tmp_dirs(base)?;
+  let base_shown = blue(base.to_slash_lossy());
+  if dirs.is_empty() {
+    return Ok(ScanReport {
+      text: format!("✨ No Vidmerger temporary files in {base_shown}\n"),
+      complete: true,
+    });
+  }
+
+  let mut text = format!("🧹 Removing Vidmerger temporary files in {base_shown}:\n");
+  let mut freed = 0;
+  let mut removed = 0;
+  let mut complete = true;
+  for dir in &dirs {
+    // Measured before the removal, because afterwards there is nothing left to measure.
+    let size = dir_size(dir);
+    match fs::remove_dir_all(dir) {
+      Ok(()) => {
+        removed += 1;
+        freed += size.bytes;
+        complete &= size.complete;
+        let at_least = if size.complete { "" } else { "≥" };
+        text += &format!(
+          "  {:>9}  {}\n",
+          format!("{at_least}{}", format_size(size.bytes)),
+          blue(dir.to_slash_lossy())
+        );
+      }
+      Err(err) => {
+        complete = false;
+        text += &format!(
+          "  ❌ Could not remove {}: {err}\n",
+          blue(dir.to_slash_lossy())
+        );
+      }
+    }
+  }
+  let folders = if removed == 1 { "folder" } else { "folders" };
+  let at_least = if complete { "" } else { "at least " };
+  text += &format!(
+    "💾 Freed: {at_least}{} in {removed} {folders}\n",
+    format_size(freed)
+  );
+  Ok(ScanReport { text, complete })
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -346,6 +397,55 @@ mod test_scan_integration {
       .text
       .contains(&format!("   1.5 KB  {}\n", run.to_slash_lossy())));
     assert!(report.text.ends_with("💾 Total: 1.5 KB in 1 folder\n"));
+  }
+
+  #[test]
+  fn clean_report_removes_only_vidmerger_folders_and_adds_up_the_freed_space() {
+    let base = TempDir::new("clean");
+    let run = base.0.join("vidmerger-run-aaaaaaaa");
+    fs::create_dir_all(run.join("cropper")).unwrap();
+    fs::write(run.join("cropper").join("clip.mp4"), vec![0u8; 1500]).unwrap();
+    fs::create_dir_all(base.0.join("legacy01").join("fps_changer")).unwrap();
+    fs::write(
+      base.0.join("legacy01").join("ffmpeg_input_file.txt"),
+      vec![0u8; 500],
+    )
+    .unwrap();
+    fs::create_dir(base.0.join("other123")).unwrap();
+
+    let report = clean_report(&base.0).unwrap();
+
+    assert!(report.complete);
+    assert!(!run.exists());
+    assert!(!base.0.join("legacy01").exists());
+    assert!(
+      base.0.join("other123").exists(),
+      "a folder of another program was removed"
+    );
+    assert!(
+      report.text.contains("vidmerger-run-aaaaaaaa"),
+      "{}",
+      report.text
+    );
+    assert!(
+      report.text.ends_with("💾 Freed: 2.0 KB in 2 folders\n"),
+      "{}",
+      report.text
+    );
+  }
+
+  #[test]
+  fn clean_report_says_when_there_is_nothing() {
+    let base = TempDir::new("clean-empty");
+    let report = clean_report(&base.0).unwrap();
+    assert!(report.complete);
+    assert!(
+      report
+        .text
+        .starts_with("✨ No Vidmerger temporary files in"),
+      "{}",
+      report.text
+    );
   }
 
   #[test]

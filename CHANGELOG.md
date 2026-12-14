@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--clean` deletes the temporary folders that `--scan` lists and shows the space it freed. It asks first (skip with `-y`) and needs neither FFmpeg nor a target folder.
 - `--scan` lists the temporary folders of Vidmerger with the disk space each one uses, and the total at the end (#170). It needs neither FFmpeg nor a target folder. Useful after `--skip-cleanup` or a failed run.
 
 ### Changed

@@ -16,7 +16,7 @@ use helper::io_helper::output_is_ready;
 use helper::io_helper::remove_file;
 use helper::io_helper::shutdown;
 use helper::io_helper::wait_for_enter_or_esc_key;
-use helper::scan_helper::scan_report;
+use helper::scan_helper::{clean_report, find_tmp_dirs, scan_report};
 use helper::str_helper::split;
 use lazy_static::lazy_static;
 use path_slash::PathExt;
@@ -38,6 +38,20 @@ fn main() -> Result<(), Error> {
     let report = scan_report(&env::temp_dir())?;
     print!("{}", report.text);
     // Like `du`: show what could be measured, but fail when some files could not be read.
+    if !report.complete {
+      process::exit(1);
+    }
+    return Ok(());
+  }
+  // Like the scan, the cleanup only touches the temp folder. It lists what it will delete first.
+  if matches.get_flag("clean") {
+    let base = env::temp_dir();
+    if !matches.get_flag("yes") && !find_tmp_dirs(&base)?.is_empty() {
+      print!("{}", scan_report(&base)?.text);
+      wait_for_enter_or_esc_key();
+    }
+    let report = clean_report(&base)?;
+    print!("{}", report.text);
     if !report.complete {
       process::exit(1);
     }
