@@ -34,7 +34,7 @@ sudo apt update && sudo apt install vidmerger</pre>
   <pre>sudo curl -fsSLo /etc/yum.repos.d/vidmerger.repo https://tgotwig.github.io/vidmerger/vidmerger.repo
 sudo dnf install vidmerger</pre>
   <p>Updates then come with <code>sudo dnf upgrade</code>. <code>yum</code> works the same way.</p>
-  <p>Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264) or libx265 (HEVC), like <code>ffmpeg</code> from RPM Fusion.</p>
+  <p>Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264), and also libx265 (HEVC) for cropping HEVC videos, like <code>ffmpeg</code> from RPM Fusion.</p>
   <h2>🏹 Pacman: Arch Linux (x86_64)</h2>
   <pre>curl -fsSL https://tgotwig.github.io/vidmerger/vidmerger.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key EC2814A6503E4D65625A64BB6674CB75B136775E
@@ -42,10 +42,10 @@ printf '\n[vidmerger]\nServer = https://tgotwig.github.io/vidmerger/arch/$arch\n
 sudo pacman -Syu vidmerger</pre>
   <p>Updates then come with <code>sudo pacman -Syu</code>.</p>
   <h2>🦎 Zypper: openSUSE Tumbleweed and Leap 16+</h2>
-  <p>zypper uses the same repository as DNF. When it asks about the key, check that its fingerprint is <code>EC2814A6503E4D65625A64BB6674CB75B136775E</code> and trust it.</p>
-  <pre>sudo zypper addrepo https://tgotwig.github.io/vidmerger/vidmerger.repo
+  <p>zypper uses the same repository as DNF. <code>--refresh</code> lets <code>zypper update</code> see new versions without a manual <code>zypper refresh</code>. When it asks about the key, check that its fingerprint is <code>EC2814A6503E4D65625A64BB6674CB75B136775E</code> and trust it.</p>
+  <pre>sudo zypper addrepo --refresh https://tgotwig.github.io/vidmerger/vidmerger.repo
 sudo zypper install vidmerger</pre>
   <p>Updates then come with <code>sudo zypper update</code>.</p>
-  <p>Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264) or libx265 (HEVC), like <code>ffmpeg</code> from Packman.</p>
+  <p>Without an NVIDIA or AMD GPU, re-encoding (e.g. for cropping) needs FFmpeg with libx264 (H.264), and also libx265 (HEVC) for cropping HEVC videos, like <code>ffmpeg</code> from Packman.</p>
 </body>
 </html>

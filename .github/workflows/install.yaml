@@ -81,7 +81,7 @@ jobs:
         run: |
           docker run -d --name opensuse opensuse/tumbleweed:latest sleep infinity
           docker exec opensuse sh -euc '
-            zypper --non-interactive addrepo https://tgotwig.github.io/vidmerger/vidmerger.repo
+            zypper --non-interactive addrepo --refresh https://tgotwig.github.io/vidmerger/vidmerger.repo
             zypper --non-interactive --gpg-auto-import-keys install vidmerger
           '
       - name: Verify installation
@@ -189,7 +189,7 @@ jobs:
         run: |
           docker run -d --name opensuse opensuse/tumbleweed:latest sleep infinity
           docker exec opensuse sh -euc '
-            zypper --non-interactive addrepo https://tgotwig.github.io/vidmerger/vidmerger.repo
+            zypper --non-interactive addrepo --refresh https://tgotwig.github.io/vidmerger/vidmerger.repo
             zypper --non-interactive --gpg-auto-import-keys install vidmerger
           '
       - name: Verify installation
