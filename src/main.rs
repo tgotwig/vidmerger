@@ -9,9 +9,9 @@ use crate::helper::str_helper::blue;
 use crate::helper::str_helper::create_order_of_merging;
 use clap::ArgMatches;
 use cli::Cli;
+use helper::io_helper::ask_enter_or_esc;
 use helper::io_helper::create;
 use helper::io_helper::create_tmp_dir;
-use helper::io_helper::ask_enter_or_esc;
 use helper::io_helper::exit_when_ffmpeg_not_available;
 use helper::io_helper::is_interactive;
 use helper::io_helper::output_is_ready;
@@ -45,7 +45,9 @@ fn main() -> Result<(), Error> {
     // Offer the cleanup only to a person: scripts and pipes get the list alone and never wait.
     if !dirs.is_empty()
       && is_interactive()
-      && ask_enter_or_esc("🧹 Press ENTER to delete them or ESC to keep them...")
+      && ask_enter_or_esc(
+        "⚠️  Do not delete them while another merge runs.\n🧹 Press ENTER to delete them or ESC to keep them...",
+      )
     {
       let cleaned = clean_report(&base, &dirs);
       print!("{}", cleaned.text);
