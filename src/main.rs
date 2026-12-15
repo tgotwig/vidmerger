@@ -9,9 +9,11 @@ use crate::helper::str_helper::blue;
 use crate::helper::str_helper::create_order_of_merging;
 use clap::ArgMatches;
 use cli::Cli;
+use helper::io_helper::ask_enter_or_esc;
 use helper::io_helper::create;
 use helper::io_helper::create_tmp_dir;
 use helper::io_helper::exit_when_ffmpeg_not_available;
+use helper::io_helper::is_interactive;
 use helper::io_helper::output_is_ready;
 use helper::io_helper::remove_file;
 use helper::io_helper::shutdown;
@@ -31,13 +33,30 @@ lazy_static! {
   static ref VERBOSE: bool = MATCHES.get_flag("verbose");
 }
 
+/// The question after `--scan` lists temporary folders.
+const SCAN_CLEAN_QUESTION: &str = "⚠️  Do not delete them while another merge runs.\n🧹 Press ENTER to delete them or ESC to keep them...";
+
 fn main() -> Result<(), Error> {
   let matches = Cli::init().get_matches();
-  // The scan only reads the temp folder, so it needs neither ffmpeg nor a target folder.
+  // The scan only touches the temp folder, so it needs neither ffmpeg nor a target folder.
   if matches.get_flag("scan") {
     let base = env::temp_dir();
-    let report = scan_report(&base, &find_tmp_dirs(&base)?);
+    // One list for the report and the removal, like `--clean`.
+    let dirs = find_tmp_dirs(&base)?;
+    let report = scan_report(&base, &dirs);
     print!("{}", report.text);
+    // Offer the cleanup only to a person: scripts and pipes get the list alone and never wait.
+    // With `-y` it deletes without asking, also in scripts, like `--clean -y`.
+    let delete = !dirs.is_empty()
+      && (matches.get_flag("yes") || (is_interactive() && ask_enter_or_esc(SCAN_CLEAN_QUESTION)));
+    if delete {
+      let cleaned = clean_report(&base, &dirs);
+      print!("{}", cleaned.text);
+      if !cleaned.complete {
+        process::exit(1);
+      }
+      return Ok(());
+    }
     // Like `du`: show what could be measured, but fail when some files could not be read.
     if !report.complete {
       process::exit(1);

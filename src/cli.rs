@@ -20,6 +20,8 @@ pub fn command() -> Command {
   Command::new("vidmerger")
         .version("0.4.4")
         .author("Thomas Gotwig")
+        // A flag given twice (`-y -y`, e.g. from a wrapper script that adds its own) is fine.
+        .args_override_self(true)
         .about("A wrapper around ffmpeg which simplifies merging multiple videos 🎞  Everything in between the first `-` till the fill extension of the input files will be used as chapter titles 📖.")
         .after_help(concat!(
             "Workflow:\n",
@@ -73,7 +75,7 @@ pub fn command() -> Command {
         )
         .arg(Arg::new("scan")
             .long("scan")
-            .help("Lists the temporary folders of Vidmerger and their disk usage, then exits")
+            .help("Lists the temporary folders of Vidmerger and their disk usage, then offers to delete them. Do not delete them while another merge runs")
             .action(ArgAction::SetTrue)
         )
         .arg(Arg::new("clean")
@@ -84,7 +86,7 @@ pub fn command() -> Command {
         .arg(Arg::new("yes")
             .long("yes")
             .short('y')
-            .help("Skips the confirmation of the merge order and of --clean")
+            .help("Skips the confirmation of the merge order, of --scan and of --clean")
             .action(ArgAction::SetTrue)
         )
         .arg(Arg::new("verbose")
@@ -108,5 +110,15 @@ mod tests {
     assert!(help.contains("FPS mismatch -> FPS changer"));
     assert!(help.contains("A+B_SAME_FPS"));
     assert!(help.contains("A+B+Chapters"));
+  }
+
+  #[test]
+  fn accepts_a_flag_given_twice() {
+    let matches = command()
+      .try_get_matches_from(["vidmerger", "--scan", "--yes", "-y"])
+      .unwrap();
+
+    assert!(matches.get_flag("scan"));
+    assert!(matches.get_flag("yes"));
   }
 }
