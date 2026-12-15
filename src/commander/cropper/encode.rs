@@ -124,6 +124,8 @@ pub fn encode_args(
       args.extend(["-c:v:1", "copy"].map(String::from));
     }
   }
+  // The chapters are added by the merge, like for converted inputs.
+  args.extend(["-map_chapters", "-1"].map(String::from));
   args.push(output.to_string());
   args
 }
@@ -193,6 +195,13 @@ mod test_encode_args {
     assert!(args.windows(2).any(|pair| pair == ["-map", "0:s?"]));
     assert!(args.windows(2).any(|pair| pair == ["-c:s", "copy"]));
     assert!(!args.contains(&"-c:v:0".to_string()));
+  }
+
+  #[test]
+  fn drops_the_chapters_of_the_input() {
+    let args = encode_args("in.mp4", "1920:688:0:16", "out.mp4", None, MP4);
+    assert!(args.windows(2).any(|pair| pair == ["-map_chapters", "-1"]));
+    assert_eq!(args.last().map(String::as_str), Some("out.mp4"));
   }
 
   #[test]

@@ -378,6 +378,209 @@ mod e2e {
     assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "320,180");
   }
 
+  #[test]
+  fn call_merger_keeps_the_chapters_of_the_inputs() {
+    let test_name = "call_merger_keeps_the_chapters_of_the_inputs";
+    let dir = format!("data/{test_name}");
+    fs::create_dir_all(&dir).unwrap();
+    // Each clip has a cover image. With a cover, FFmpeg writes a broken MP4 chapter track for
+    // overlapping chapters, so this also checks that the chapters do not overlap there.
+    let cover = std::env::temp_dir().join(format!("vidmerger-cover-{}.png", std::process::id()));
+    Command::new("ffmpeg")
+      .args([
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=red:s=32x32",
+      ])
+      .args(["-frames:v", "1"])
+      .arg(&cover)
+      .assert()
+      .success();
+    let make_clip = |name: &str| {
+      Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .args(["color=c=white:s=160x90:d=2:r=25", "-i"])
+        .arg(&cover)
+        .args([
+          "-map", "0", "-map", "1", "-c:v:0", "libx264", "-c:v:1", "png",
+        ])
+        .args(["-disposition:v:1", "attached_pic", "-an"])
+        .arg(format!("{dir}/{name}"))
+        .assert()
+        .success();
+    };
+    make_clip("1 - Opening.mp4");
+    make_clip("plain.mp4");
+    // The second input gets two chapters of its own.
+    fs::write(
+      format!("{dir}/chapters.ffmeta"),
+      ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=Intro\n\
+       [CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=2000\ntitle=Main = Part\n",
+    )
+    .unwrap();
+    Command::new("ffmpeg")
+      .args(["-v", "error", "-y", "-i"])
+      .arg(format!("{dir}/plain.mp4"))
+      .arg("-i")
+      .arg(format!("{dir}/chapters.ffmeta"))
+      .args(["-map", "0", "-map_chapters", "1", "-c", "copy"])
+      .arg(format!("{dir}/2 - Second.mp4"))
+      .assert()
+      .success();
+    fs::remove_file(format!("{dir}/plain.mp4")).unwrap();
+    fs::remove_file(&cover).unwrap();
+    fs::remove_file(format!("{dir}/chapters.ffmeta")).unwrap();
+
+    Command::cargo_bin(BIN)
+      .unwrap()
+      .arg("-y")
+      .arg(&dir)
+      .assert()
+      .success();
+
+    let probe = Command::new("ffprobe")
+      .args(["-v", "error", "-show_entries"])
+      .args(["chapter=start_time:chapter_tags=title", "-of", "csv=p=0"])
+      .arg(format!("{dir}/output.mp4"))
+      .output()
+      .unwrap();
+    assert_eq!(
+      // Windows ends the lines with `\r\n`.
+      String::from_utf8_lossy(&probe.stdout)
+        .replace("\r\n", "\n")
+        .trim(),
+      "0.000000,Opening\n2.000000,Second\n2.000000,Intro\n2.500000,Main = Part"
+    );
+
+    // One cover, not two: the chapters of a converted input must not shift its streams.
+    let streams = Command::new("ffprobe")
+      .args([
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=codec_name",
+        "-of",
+        "csv=p=0",
+      ])
+      .arg(format!("{dir}/output.mp4"))
+      .output()
+      .unwrap();
+    assert_eq!(
+      String::from_utf8_lossy(&streams.stdout)
+        .replace("\r\n", "\n")
+        .trim(),
+      "h264\nbin_data\npng"
+    );
+  }
+
+  #[test]
+  fn call_merger_keeps_overlapping_chapter_ends_in_mkv() {
+    let test_name = "call_merger_keeps_overlapping_chapter_ends_in_mkv";
+    let dir = format!("data/{test_name}");
+    fs::create_dir_all(&dir).unwrap();
+    for name in ["1 - Opening.mkv", "plain.mkv"] {
+      Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .args(["color=c=white:s=160x90:d=2:r=25", "-c:v", "libx264", "-an"])
+        .arg(format!("{dir}/{name}"))
+        .assert()
+        .success();
+    }
+    // The chapter lies inside the second input and ends before it.
+    fs::write(
+      format!("{dir}/chapters.ffmeta"),
+      ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=1000\ntitle=Inner\n",
+    )
+    .unwrap();
+    Command::new("ffmpeg")
+      .args(["-v", "error", "-y", "-i"])
+      .arg(format!("{dir}/plain.mkv"))
+      .arg("-i")
+      .arg(format!("{dir}/chapters.ffmeta"))
+      .args(["-map", "0", "-map_chapters", "1", "-c", "copy"])
+      .arg(format!("{dir}/2 - Second.mkv"))
+      .assert()
+      .success();
+    fs::remove_file(format!("{dir}/plain.mkv")).unwrap();
+    fs::remove_file(format!("{dir}/chapters.ffmeta")).unwrap();
+
+    Command::cargo_bin(BIN)
+      .unwrap()
+      .arg("-y")
+      .args(["--format", "mkv"])
+      .arg(&dir)
+      .assert()
+      .success();
+
+    let probe = Command::new("ffprobe")
+      .args(["-v", "error", "-show_entries"])
+      .args([
+        "chapter=start_time,end_time:chapter_tags=title",
+        "-of",
+        "csv=p=0",
+      ])
+      .arg(format!("{dir}/output.mkv"))
+      .output()
+      .unwrap();
+    assert_eq!(
+      String::from_utf8_lossy(&probe.stdout)
+        .replace("\r\n", "\n")
+        .trim(),
+      "0.000000,2.000000,Opening\n2.000000,4.000000,Second\n2.500000,3.000000,Inner"
+    );
+  }
+
+  #[test]
+  fn call_merger_keeps_the_chapters_of_cropped_inputs() {
+    let test_name = "call_merger_keeps_the_chapters_of_cropped_inputs";
+    prep_with_black_bars(test_name);
+    let dir = format!("data/{test_name}");
+    // The second clip gets a chapter of its own. Cropping writes a new file without it.
+    fs::write(
+      format!("{dir}/chapters.ffmeta"),
+      ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=4000\ntitle=Inner\n",
+    )
+    .unwrap();
+    Command::new("ffmpeg")
+      .args(["-v", "error", "-y", "-i"])
+      .arg(format!("{dir}/2 - Clip B.mp4"))
+      .arg("-i")
+      .arg(format!("{dir}/chapters.ffmeta"))
+      .args(["-map", "0", "-map_chapters", "1", "-c", "copy"])
+      .arg(format!("{dir}/2 - Clip B with chapters.mp4"))
+      .assert()
+      .success();
+    fs::remove_file(format!("{dir}/2 - Clip B.mp4")).unwrap();
+    fs::remove_file(format!("{dir}/chapters.ffmeta")).unwrap();
+
+    let res = get_output(
+      Command::cargo_bin(BIN)
+        .unwrap()
+        .arg("-y")
+        .arg(&dir)
+        .assert()
+        .success(),
+    );
+
+    assert!(res.contains("✂️"));
+    let probe = Command::new("ffprobe")
+      .args(["-v", "error", "-show_entries"])
+      .args(["chapter=start_time:chapter_tags=title", "-of", "csv=p=0"])
+      .arg(format!("{dir}/output.mp4"))
+      .output()
+      .unwrap();
+    assert_eq!(
+      String::from_utf8_lossy(&probe.stdout)
+        .replace("\r\n", "\n")
+        .trim(),
+      "0.000000,Clip A\n10.000000,Clip B with chapters\n10.000000,Inner"
+    );
+  }
+
   /// Creates two 320x240 `.mp4` clips with 30 px black bars at the top and bottom.
   fn prep_with_black_bars(test_name: &str) {
     fs::create_dir(format!("data/{}", test_name)).unwrap_or_default();

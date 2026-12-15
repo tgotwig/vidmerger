@@ -1,5 +1,5 @@
 //! Parsers for FFmpeg and ffprobe output. Pure logic, no IO.
-use super::MediaStream;
+use super::{InputChapter, MediaStream};
 use std::collections::BTreeMap;
 
 /// Reads ffprobe's `codec_name` output. ffprobe can print a trailing comma (e.g. "hevc,"), so
@@ -137,6 +137,141 @@ fn stream_from_fields(fields: &BTreeMap<&str, &str>) -> Result<MediaStream, Stri
     channels,
     attached_pic,
   })
+}
+
+/// Parses ffprobe `-of flat` chapter output, e.g. `chapters.chapter.0.start_time="1.000000"`
+/// and `chapters.chapter.0.tags.title="Intro"`. Times are in seconds. A chapter without a start
+/// or end time is skipped. A chapter without a title gets an empty one.
+pub fn parse_flat_chapters(text: &str) -> Vec<InputChapter> {
+  let mut chapters: BTreeMap<usize, BTreeMap<&str, String>> = BTreeMap::new();
+  for line in text.lines() {
+    let Some((key, value)) = line.split_once('=') else {
+      continue;
+    };
+    let parts: Vec<&str> = key.split('.').collect();
+    let (index, field) = match parts.as_slice() {
+      ["chapters", "chapter", index, field] => (index, *field),
+      // MKV files can name the tag `TITLE`.
+      ["chapters", "chapter", index, "tags", tag] if tag.eq_ignore_ascii_case("title") => {
+        (index, "title")
+      }
+      _ => continue,
+    };
+    let Ok(index) = index.parse::<usize>() else {
+      continue;
+    };
+    chapters
+      .entry(index)
+      .or_default()
+      .insert(field, unquote_flat_value(value));
+  }
+  chapters
+    .values()
+    .filter_map(|fields| {
+      Some(InputChapter {
+        start_seconds: fields.get("start_time")?.parse().ok()?,
+        end_seconds: fields.get("end_time")?.parse().ok()?,
+        title: fields.get("title").cloned().unwrap_or_default(),
+      })
+    })
+    .collect()
+}
+
+/// Removes the quotes around a flat value and its backslash escapes (`\"`, `\\`, `\$`, ...).
+/// `\n` and `\r` stand for line breaks.
+fn unquote_flat_value(value: &str) -> String {
+  let inner = value
+    .strip_prefix('"')
+    .and_then(|v| v.strip_suffix('"'))
+    .unwrap_or(value);
+  let mut text = String::with_capacity(inner.len());
+  let mut chars = inner.chars();
+  while let Some(c) = chars.next() {
+    if c == '\\' {
+      match chars.next() {
+        Some('n') => text.push('\n'),
+        Some('r') => text.push('\r'),
+        Some(next) => text.push(next),
+        None => {}
+      }
+    } else {
+      text.push(c);
+    }
+  }
+  text
+}
+
+#[cfg(test)]
+mod test_parse_flat_chapters {
+  use super::{parse_flat_chapters, InputChapter};
+
+  #[test]
+  fn parses_chapters_with_titles_in_index_order() {
+    let text = "chapters.chapter.1.start_time=\"1.000000\"\n\
+                chapters.chapter.1.end_time=\"3.000000\"\n\
+                chapters.chapter.1.tags.title=\"Main\"\n\
+                chapters.chapter.0.start_time=\"0.000000\"\n\
+                chapters.chapter.0.end_time=\"1.000000\"\n\
+                chapters.chapter.0.tags.title=\"Intro\"\n";
+    assert_eq!(
+      parse_flat_chapters(text),
+      vec![
+        InputChapter {
+          start_seconds: 0.0,
+          end_seconds: 1.0,
+          title: "Intro".into(),
+        },
+        InputChapter {
+          start_seconds: 1.0,
+          end_seconds: 3.0,
+          title: "Main".into(),
+        },
+      ]
+    );
+  }
+
+  #[test]
+  fn removes_the_escapes_of_ffprobe_from_titles() {
+    let text = "chapters.chapter.0.start_time=\"0.000000\"\n\
+                chapters.chapter.0.end_time=\"3.000000\"\n\
+                chapters.chapter.0.tags.title=\"a\\\\b \\$x \\\"q\\\" #c;d\"\n";
+    assert_eq!(parse_flat_chapters(text)[0].title, "a\\b $x \"q\" #c;d");
+  }
+
+  #[test]
+  fn turns_escaped_line_breaks_into_real_ones() {
+    let text = "chapters.chapter.0.start_time=\"0.000000\"\n\
+                chapters.chapter.0.end_time=\"3.000000\"\n\
+                chapters.chapter.0.tags.title=\"A\\nB \\\\n\"\n";
+    assert_eq!(parse_flat_chapters(text)[0].title, "A\nB \\n");
+  }
+
+  #[test]
+  fn reads_an_uppercase_title_tag() {
+    let text = "chapters.chapter.0.start_time=\"0.000000\"\n\
+                chapters.chapter.0.end_time=\"3.000000\"\n\
+                chapters.chapter.0.tags.TITLE=\"Intro\"\n";
+    assert_eq!(parse_flat_chapters(text)[0].title, "Intro");
+  }
+
+  #[test]
+  fn gives_a_chapter_without_a_title_an_empty_one() {
+    let text = "chapters.chapter.0.start_time=\"0.000000\"\n\
+                chapters.chapter.0.end_time=\"2.500000\"\n";
+    assert_eq!(
+      parse_flat_chapters(text),
+      vec![InputChapter {
+        start_seconds: 0.0,
+        end_seconds: 2.5,
+        title: String::new(),
+      }]
+    );
+  }
+
+  #[test]
+  fn returns_nothing_for_a_file_without_chapters() {
+    assert!(parse_flat_chapters("").is_empty());
+  }
 }
 
 #[cfg(test)]

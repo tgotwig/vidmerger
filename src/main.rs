@@ -106,6 +106,9 @@ fn main() -> Result<(), Error> {
         blue(tmp_dir.to_slash().unwrap())
       );
 
+      // Read the chapters now: the FPS changer and the cropper write new files without them.
+      let input_chapters = commander::merger::probe_input_chapters(&files_to_merge_as_strings);
+
       if !skip_fps_changer {
         (_, files_to_merge_as_strings, ffmpeg_input_content) =
           change_fps(files_to_merge, &tmp_dir, fps_from_cli);
@@ -136,6 +139,7 @@ fn main() -> Result<(), Error> {
         ffmpeg_input_file.to_slash().unwrap().into_owned(),
         ffmpeg_output_file.to_slash().unwrap().to_string(),
         files_to_merge_as_strings,
+        input_chapters,
         cropped_inputs,
         &file_format,
         tmp_dir,

@@ -11,7 +11,9 @@ use crate::helper::str_helper::blue;
 use clap::ArgMatches;
 use encoder::convert_with_cpu_fallback;
 use lazy_static::lazy_static;
-use parse::{is_hevc_codec_output, parse_bit_rate, parse_flat_streams, parse_out_time_us};
+use parse::{
+  is_hevc_codec_output, parse_bit_rate, parse_flat_chapters, parse_flat_streams, parse_out_time_us,
+};
 use path_slash::PathBufExt;
 use std::{
   io::{BufRead, BufReader, Error, Read},
@@ -51,12 +53,17 @@ pub fn merge(
     chapters,
     "-map",
     "0",
+    "-map",
+    "-0:d",
     "-map_metadata",
+    "1",
+    "-map_chapters",
     "1",
     "-c",
     "copy",
-    // Streams of unknown type (e.g. a `tmcd` track after the concat demuxer) are dropped, because
-    // no output format can hold them. `-write_tmcd 0` stops the MP4/MOV muxer from adding a `tmcd`
+    // Data streams are dropped (`-map -0:d`): the chapters come from the `chapters` file, and the
+    // MP4 muxer writes its own chapter track. Streams of unknown type (e.g. a `tmcd` track after
+    // the concat demuxer) are dropped too, because no output format can hold them. `-write_tmcd 0` stops the MP4/MOV muxer from adding a `tmcd`
     // track again, like the conversion does. Chapters come from the `chapters` file.
     "-ignore_unknown",
     "-write_tmcd",
@@ -101,7 +108,7 @@ pub struct VideoTarget {
 /// Only video and audio streams are mapped, so data streams (e.g. `tmcd`) are dropped.
 /// Video is re-encoded to H.264. Audio is encoded to AAC with the shared `profile`.
 /// `silent_tracks` silent audio tracks are added after the input's own audio, so the output has
-/// the track count the merge needs. Each silent track lasts as long as the input. `-write_tmcd 0` stops the MP4/MOV muxer from
+/// the track count the merge needs. Each silent track lasts as long as the input. Chapters are dropped, the merge adds them. `-write_tmcd 0` stops the MP4/MOV muxer from
 /// adding a `tmcd` track again. If `video.size` is set, the video is scaled to fit and padded with
 /// black bars to that `(width, height)`, so it can be concatenated with the other inputs.
 pub fn convert_for_merge(
@@ -250,7 +257,9 @@ fn run_convert(
     args.extend(["-ar".to_string(), profile.sample_rate.to_string()]);
     args.extend(["-ac".to_string(), profile.channels.to_string()]);
   }
-  args.extend(["-write_tmcd", "0"].map(String::from));
+  // The chapters are added by the merge. Kept here, they would add a chapter track that only
+  // some inputs have, and the concat demuxer would mix up the stream indexes.
+  args.extend(["-map_chapters", "-1", "-write_tmcd", "0"].map(String::from));
   args.push(output.to_string());
 
   let shown: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -443,6 +452,37 @@ pub fn probe_streams(media_path: &str) -> Result<Vec<MediaStream>, String> {
   parse_flat_streams(&String::from_utf8_lossy(&output.stdout))
 }
 
+/// One chapter stored in an input file. Times are in seconds from the start of that file.
+#[derive(Debug, PartialEq, Clone)]
+pub struct InputChapter {
+  pub start_seconds: f64,
+  pub end_seconds: f64,
+  pub title: String,
+}
+
+/// Lists the chapters stored in a media file with one ffprobe call.
+/// Returns `Err` if ffprobe fails. A file without chapters gives an empty list.
+pub fn probe_chapters(media_path: &str) -> Result<Vec<InputChapter>, String> {
+  let output = Command::new("ffprobe")
+    .args([
+      "-v",
+      "error",
+      "-show_entries",
+      "chapter=start_time,end_time:chapter_tags=title",
+      "-of",
+      "flat",
+      media_path,
+    ])
+    .output()
+    .map_err(|err| err.to_string())?;
+  if !output.status.success() {
+    return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+  }
+  Ok(parse_flat_chapters(&String::from_utf8_lossy(
+    &output.stdout,
+  )))
+}
+
 /// Returns the length of a media file in seconds, read with ffprobe.
 /// Returns `Err` if ffprobe cannot be started or waited on, if its output is not valid UTF-8,
 /// or if its output is not a number.
@@ -498,8 +538,8 @@ mod test_ffmpeg_integration {
   use super::AudioProfile;
   use super::VideoTarget;
   use super::{
-    adjust_fps_by_ffmpeg, convert_for_merge, get_media_seconds, merge, probe_streams,
-    run_ffmpeg_info_command, video_frame_count,
+    adjust_fps_by_ffmpeg, convert_for_merge, get_media_seconds, merge, probe_chapters,
+    probe_streams, run_ffmpeg_info_command, video_frame_count, InputChapter,
   };
   use std::path::{Path, PathBuf};
   use std::process::Command;
@@ -594,6 +634,103 @@ mod test_ffmpeg_integration {
       (seconds - 1.0).abs() < 0.1,
       "expected about 1s, got {seconds}"
     );
+  }
+
+  /// Copies `input` to `output` and gives it the chapters `(start_ms, end_ms, title)`.
+  fn add_chapters(dir: &TempDir, input: &Path, output: &Path, chapters: &[(i64, i64, &str)]) {
+    let mut metadata = String::from(";FFMETADATA1\n");
+    for (start_ms, end_ms, title) in chapters {
+      metadata.push_str(&format!(
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART={start_ms}\nEND={end_ms}\ntitle={title}\n"
+      ));
+    }
+    let metadata_path = dir.path("input-chapters.txt");
+    std::fs::write(&metadata_path, metadata).unwrap();
+    let status = Command::new("ffmpeg")
+      .args(["-v", "error", "-y", "-i"])
+      .arg(input)
+      .arg("-i")
+      .arg(&metadata_path)
+      .args(["-map", "0", "-map_chapters", "1", "-c", "copy"])
+      .arg(output)
+      .status()
+      .expect("ffmpeg must be installed");
+    assert!(status.success(), "failed to add chapters");
+  }
+
+  #[test]
+  fn probe_chapters_reads_the_chapters_of_a_clip() {
+    let dir = TempDir::new("probe-chapters");
+    let plain = dir.path("plain.mp4");
+    let input = dir.path("input.mkv");
+    make_clip(&plain, false);
+    add_chapters(
+      &dir,
+      &plain,
+      &input,
+      &[(0, 400, "Intro"), (400, 1000, "Main")],
+    );
+
+    assert_eq!(
+      probe_chapters(input.to_str().unwrap()).unwrap(),
+      vec![
+        InputChapter {
+          start_seconds: 0.0,
+          end_seconds: 0.4,
+          title: "Intro".into(),
+        },
+        InputChapter {
+          start_seconds: 0.4,
+          end_seconds: 1.0,
+          title: "Main".into(),
+        },
+      ]
+    );
+  }
+
+  #[test]
+  fn probe_chapters_returns_nothing_for_a_clip_without_chapters() {
+    let dir = TempDir::new("probe-no-chapters");
+    let input = dir.path("input.mp4");
+    make_clip(&input, false);
+    assert_eq!(probe_chapters(input.to_str().unwrap()), Ok(vec![]));
+  }
+
+  #[test]
+  fn probe_chapters_fails_on_missing_file() {
+    assert!(probe_chapters("does-not-exist.mp4").is_err());
+  }
+
+  #[test]
+  fn convert_for_merge_drops_the_chapters_of_the_input() {
+    let dir = TempDir::new("convert-chapters");
+    let plain = dir.path("plain.mp4");
+    let input = dir.path("input.mp4");
+    let output = dir.path("converted.mp4");
+    make_clip(&plain, true);
+    add_chapters(&dir, &plain, &input, &[(0, 1000, "Intro")]);
+
+    let result = convert_for_merge(
+      input.to_str().unwrap(),
+      output.to_str().unwrap(),
+      None,
+      0,
+      false,
+      1.0,
+      VideoTarget {
+        size: None,
+        keep_video_streams: vec![],
+      },
+    );
+    assert!(
+      result.status.success(),
+      "{}",
+      String::from_utf8_lossy(&result.stderr)
+    );
+
+    assert_eq!(probe_chapters(output.to_str().unwrap()), Ok(vec![]));
+    let streams = probe_streams(output.to_str().unwrap()).unwrap();
+    assert!(streams.iter().all(|s| s.kind != "data"));
   }
 
   #[test]
@@ -835,6 +972,63 @@ mod test_ffmpeg_integration {
       (seconds - 2.0).abs() < 0.2,
       "expected about 2s, got {seconds}"
     );
+  }
+
+  #[test]
+  fn merge_takes_the_chapters_only_from_the_chapters_file() {
+    let dir = TempDir::new("merge-chapters");
+    let plain = dir.path("plain.mp4");
+    let first = dir.path("1 - first.mp4");
+    let second = dir.path("2 - second.mp4");
+    make_clip(&plain, false);
+    add_chapters(
+      &dir,
+      &plain,
+      &first,
+      &[(0, 500, "Old"), (500, 1000, "Older")],
+    );
+    make_clip(&second, false);
+
+    let list = dir.path("list.txt");
+    std::fs::write(
+      &list,
+      format!(
+        "file '{}'\nfile '{}'\n",
+        first.to_str().unwrap(),
+        second.to_str().unwrap()
+      ),
+    )
+    .unwrap();
+    let chapters = dir.path("chapters.txt");
+    std::fs::write(
+      &chapters,
+      ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=New\n",
+    )
+    .unwrap();
+    let output = dir.path("merged.mp4");
+
+    let result = merge(
+      list.to_str().unwrap().to_string(),
+      output.to_str().unwrap(),
+      chapters.to_str().unwrap(),
+      2.0,
+      &[],
+    );
+    assert!(
+      result.status.success(),
+      "{}",
+      String::from_utf8_lossy(&result.stderr)
+    );
+
+    let titles: Vec<String> = probe_chapters(output.to_str().unwrap())
+      .unwrap()
+      .into_iter()
+      .map(|chapter| chapter.title)
+      .collect();
+    assert_eq!(titles, ["New"]);
+    // The output has one chapter track, not a second one from the input.
+    let streams = probe_streams(output.to_str().unwrap()).unwrap();
+    assert_eq!(streams.iter().filter(|s| s.kind == "data").count(), 1);
   }
 
   #[test]
