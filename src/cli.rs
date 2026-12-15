@@ -84,7 +84,7 @@ pub fn command() -> Command {
         .arg(Arg::new("yes")
             .long("yes")
             .short('y')
-            .help("Skips the confirmation of the merge order and of --clean")
+            .help("Skips the confirmation of the merge order, of --scan and of --clean")
             .action(ArgAction::SetTrue)
         )
         .arg(Arg::new("verbose")

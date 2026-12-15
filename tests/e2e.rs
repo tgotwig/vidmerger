@@ -97,6 +97,34 @@ mod e2e {
   }
 
   #[test]
+  fn call_merger_with_scan_and_yes_removes_temporary_folders() {
+    let tmp = std::env::current_dir().unwrap().join("data/scan-yes");
+    let run = tmp.join("vidmerger-run-aaaaaaaa");
+    fs::create_dir_all(run.join("cropper")).unwrap();
+    fs::write(run.join("cropper").join("clip.mp4"), vec![0u8; 1500]).unwrap();
+    let other = tmp.join("not-from-vidmerger");
+    fs::create_dir_all(&other).unwrap();
+
+    let res = get_output(
+      Command::cargo_bin(BIN)
+        .unwrap()
+        .args(["--scan", "--yes"])
+        .env_clear()
+        .env("TMPDIR", &tmp)
+        .env("TMP", &tmp)
+        .env("TEMP", &tmp)
+        .assert()
+        .success(),
+    );
+
+    assert!(res.contains("💾 Total: 1.5 KB in 1 folder\n"), "{res}");
+    assert!(!res.contains("Press ENTER"), "{res}");
+    assert!(!run.exists(), "{res}");
+    assert!(other.exists(), "{res}");
+    assert!(res.ends_with("💾 Freed: 1.5 KB in 1 folder\n"), "{res}");
+  }
+
+  #[test]
   fn call_merger_with_clean_removes_temporary_folders() {
     let tmp = std::env::current_dir().unwrap().join("data/clean-list");
     let run = tmp.join("vidmerger-run-aaaaaaaa");

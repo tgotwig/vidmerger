@@ -33,9 +33,12 @@ lazy_static! {
   static ref VERBOSE: bool = MATCHES.get_flag("verbose");
 }
 
+/// The question after `--scan` lists temporary folders.
+const SCAN_CLEAN_QUESTION: &str = "⚠️  Do not delete them while another merge runs.\n🧹 Press ENTER to delete them or ESC to keep them...";
+
 fn main() -> Result<(), Error> {
   let matches = Cli::init().get_matches();
-  // The scan only reads the temp folder, so it needs neither ffmpeg nor a target folder.
+  // The scan only touches the temp folder, so it needs neither ffmpeg nor a target folder.
   if matches.get_flag("scan") {
     let base = env::temp_dir();
     // One list for the report and the removal, like `--clean`.
@@ -43,12 +46,10 @@ fn main() -> Result<(), Error> {
     let report = scan_report(&base, &dirs);
     print!("{}", report.text);
     // Offer the cleanup only to a person: scripts and pipes get the list alone and never wait.
-    if !dirs.is_empty()
-      && is_interactive()
-      && ask_enter_or_esc(
-        "⚠️  Do not delete them while another merge runs.\n🧹 Press ENTER to delete them or ESC to keep them...",
-      )
-    {
+    // With `-y` it deletes without asking, also in scripts, like `--clean -y`.
+    let delete = !dirs.is_empty()
+      && (matches.get_flag("yes") || (is_interactive() && ask_enter_or_esc(SCAN_CLEAN_QUESTION)));
+    if delete {
       let cleaned = clean_report(&base, &dirs);
       print!("{}", cleaned.text);
       if !cleaned.complete {
