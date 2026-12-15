@@ -73,8 +73,6 @@ jobs:
     with:
       tag: ${{ inputs.tag || github.ref_name }}
     secrets:
-      # GH_ instead of GITHUB_, because GitHub reserves GITHUB_ for secret names
-      GH_VIDMERGER_SECRET: ${{ secrets.GH_VIDMERGER_SECRET }}
       DOCKERHUB_VIDMERGER_SECRET: ${{ secrets.DOCKERHUB_VIDMERGER_SECRET }}
 
   release-macos:

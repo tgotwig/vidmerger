@@ -210,28 +210,6 @@ jobs:
           vidmerger --version
           # 🔎 Check if version from Cargo.toml matches with binary
           [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
-  install-linux-x64-homebrew:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install Homebrew
-        run: |
-          /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-      - name: Install Vidmerger
-        run: |
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew --help
-          brew tap tgotwig/homebrew-linux-vidmerger
-          brew trust --formula tgotwig/homebrew-linux-vidmerger/vidmerger
-          brew install vidmerger
-      - name: Verify installation
-        run: |
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          ffmpeg -version
-          vidmerger --version
-          # 🔎 Check if version from Cargo.toml matches with binary
-          [[ $(grep -o '^version = ".*"' Cargo.toml | awk -F'"' '{print $2}') == $(vidmerger -V | awk '{print $2}') ]] && echo "Versions match" || { echo "Versions do not match"; exit 1; }
-
   install-macos-homebrew:
     runs-on: macos-latest
     steps:
