@@ -8,7 +8,7 @@
 4. Create a commit `ci: publish x.y.z` from that, but dont push it.
 5. Push a version tag in the format `x.y.z`.
 6. If everything looks good, remove the draft marker of the release.
-7. Merge the PRs in [homebrew-vidmerger](https://github.com/tgotwig/homebrew-vidmerger) and [homebrew-linux-vidmerger](https://github.com/tgotwig/homebrew-linux-vidmerger).
+7. Merge the PR in [homebrew-vidmerger](https://github.com/tgotwig/homebrew-vidmerger).
 8. Merge the commit into the `main` branch.
 
 ## 🔁 Existing version again
@@ -22,5 +22,5 @@ For example to publish an existing version on a new channel, or after a job fail
 5. Start the release by hand: `gh workflow run release.yaml -R tgotwig/vidmerger -f tag=x.y.z -f commit=<SHA>`. It prints the URL of exactly this run, which ends with the run ID. This needs gh 2.87 or newer (`gh --version`), older versions print no URL.
 6. Follow it with `gh run watch <RUN_ID> -R tgotwig/vidmerger --exit-status`. Only go on when the run succeeded. If it failed, fix the cause and start again at step 1.
 7. If the release is still a draft, check that all files are attached (`gh release view x.y.z -R tgotwig/vidmerger`), then remove the draft marker.
-8. If the run opened new PRs in [homebrew-vidmerger](https://github.com/tgotwig/homebrew-vidmerger) or [homebrew-linux-vidmerger](https://github.com/tgotwig/homebrew-linux-vidmerger), merge them.
+8. If the run opened a new PR in [homebrew-vidmerger](https://github.com/tgotwig/homebrew-vidmerger), merge it.
 9. Run [install.yaml](../.github/workflows/install.yaml) by hand: `gh workflow run install.yaml -R tgotwig/vidmerger`
