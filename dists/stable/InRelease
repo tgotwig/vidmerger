@@ -4,35 +4,35 @@ Hash: SHA512
 Architectures: amd64 arm64
 Codename: stable
 Components: main
-Date: Mon, 14 Dec 2026 13:53:16 +0000
+Date: Tue, 15 Dec 2026 12:15:01 +0000
 Description: vidmerger from https://github.com/tgotwig/vidmerger
 Label: vidmerger
 Origin: vidmerger
 Suite: stable
 MD5Sum:
- d824883dc813ace39e9429fda9214026              931 main/binary-amd64/Packages
- 5c062fd4e8699a8cda4fd33fbf47c6d3              623 main/binary-amd64/Packages.gz
- 73d81c57e4389e5e440f02c1921981c0              931 main/binary-arm64/Packages
- 7109bcaee2297ee29371dad39bf3fffb              620 main/binary-arm64/Packages.gz
+ a349a33355f5eef8e148f42d1d688dd3             1862 main/binary-amd64/Packages
+ ec9ddba10723ca7f3d719cf3b1af08c2              830 main/binary-amd64/Packages.gz
+ fd15d3326c6ef7c767be869d920d2873             1862 main/binary-arm64/Packages
+ 1ec9e3f4d8dcaacae002a0bb29f7604e              831 main/binary-arm64/Packages.gz
 SHA1:
- 66d378ec084d443737349869b9348b362baa43dc              931 main/binary-amd64/Packages
- 3963c0a35c1a66c47ff9b1d7a847e83a61770513              623 main/binary-amd64/Packages.gz
- 338253c1429cecaa285f33bc5351852bf04ec8ad              931 main/binary-arm64/Packages
- a5bb666b9977b48f2825598ac8764a0af6339b45              620 main/binary-arm64/Packages.gz
+ e7462e0ac30e2e1f69a69f9a2fd34ad6a7fa7b7d             1862 main/binary-amd64/Packages
+ 0573df3a366e7f9ee154e3e7c6ca8664f2753015              830 main/binary-amd64/Packages.gz
+ bdc2347aca7f2e265f74ae8bcc47c23f774fe1b6             1862 main/binary-arm64/Packages
+ 25068a82b841ced8cd2b1805de0f1ef6c8871a5d              831 main/binary-arm64/Packages.gz
 SHA256:
- 4429178707aae92b150e48c547a655cfb4fac4b314c0526a19677a8d2c15dce9              931 main/binary-amd64/Packages
- 71fe57d49754e7c92edd1762f26678463c70a707a8263afff94324405761ca4a              623 main/binary-amd64/Packages.gz
- 3d5acd09bf3d4e72c8ea2767f7cf400e4230866f5795f36f2f55f60f89deec48              931 main/binary-arm64/Packages
- 8c8d9b9d003513dc07ec6440101bd8d790a0073d4888eeba1eea3dfe66e1ba52              620 main/binary-arm64/Packages.gz
+ 2cf31557f32b8f555ff9767b7e40505024c919792249732f292b86491ef461c9             1862 main/binary-amd64/Packages
+ 15d66904483f77258002c05fca2b9177ddbb4b1a78b0a5c5e6cb1e605a5c0444              830 main/binary-amd64/Packages.gz
+ 7b4a030297034bad095fad47e21bf7dbe6c136495b5f20a9d99359daf74406e6             1862 main/binary-arm64/Packages
+ 7f92d0c6cdbf38502313314ce2aba99018d8046d8cdd11f90b46f521fa1f1c35              831 main/binary-arm64/Packages.gz
 SHA512:
- 0c81a7a609b19bcd9f576470a3221c2103398759ec25be60184c4dec9a918af5adbd4efbd733c02909dc3f119b018770acdcb3a1b13457cd7d1c1fb4cad69b48              931 main/binary-amd64/Packages
- ac0852e0d6bb47e5326767a36a965c28bf55a5b262454cb0f51e6fd1bea3760d3361288778e62bb715a62d53dc4a7b58f14b4e4d80a0e88215a814f97b222d2d              623 main/binary-amd64/Packages.gz
- fe18fe81a4494c7e1c9cac6f5a04fd42478acf2f656cba0b6624a461d475b5e2649525bbe9d0bab849bd48567114ececb15645845aa982c05980fa68213f1953              931 main/binary-arm64/Packages
- 913bafb11ab506f7d6dd30b4e6bd6e326e630d66b550c3cf018c3d6b6a6a6fe07596dcf6f665061392af31ee0d9e7b75f7ec9985a7b2de5c4e7c4968d6b04010              620 main/binary-arm64/Packages.gz
+ 15dfaf324344e7b5d91cdc210f6bf59c72f24abcd87a9042dda9628873224f15ec087542ee21dbf2e3cf8e55382c90b5d8950a9c533dbe64daf78fa4cc3574c0             1862 main/binary-amd64/Packages
+ 514ea00a6feb9684f32a6f13acb9bd1ea8be77207dde9a152938811ba249100c0364dc836969566e99e618cab623bccd6c75b055d71b95c91799a9219115bfa9              830 main/binary-amd64/Packages.gz
+ fd03d4934ab8221888c3f71828771573ad6c9a19a8cc1c29508a145452d637046624c821f1c5d5334695eddac97dea60d32978d8f4cf5fb0ddf0a9ec92592dd9             1862 main/binary-arm64/Packages
+ 7ea95479514f4ece7285334fc6c3b4a7218b5dd71bd5ac7c43deb82b7bedd3fac2d6112c4054e3236b6b59bebf08057b33c3bb154d00b9d4b936db44014f0be8              831 main/binary-arm64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQTsKBSmUD5NZWJaZLtmdMt1sTZ3XgUCax/0zAAKCRBmdMt1sTZ3
-XmUoAQCIv9wrPYHDvQoH0mPQqqATOhk0WEUgHSpLeA7w3+wYZQD9G5IqP0wt7iv3
-RSPLJBTffBtz+rnyM7AiT9ujV8NwDgE=
-=C2H6
+iHUEARYKAB0WIQTsKBSmUD5NZWJaZLtmdMt1sTZ3XgUCayEvRQAKCRBmdMt1sTZ3
+XkffAQCQtIEgGDaIrp5toO5/cClNETj/A5S6uHzT/WFLHxwYZQD5ATJdDdHcrZ2g
+ZktNUltiWYu22Keib1FZY9iQJz9u5QI=
+=cvdG
 -----END PGP SIGNATURE-----
