@@ -91,6 +91,9 @@ mod e2e {
     assert!(res.contains("1.5 KB"), "{res}");
     assert!(!res.contains("not-from-vidmerger"), "{res}");
     assert!(res.ends_with("💾 Total: 1.5 KB in 1 folder\n"), "{res}");
+    // Not a terminal, so the scan does not offer the cleanup and keeps the folder.
+    assert!(!res.contains("Press ENTER"), "{res}");
+    assert!(run.exists(), "{res}");
   }
 
   #[test]

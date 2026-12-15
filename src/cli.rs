@@ -73,7 +73,7 @@ pub fn command() -> Command {
         )
         .arg(Arg::new("scan")
             .long("scan")
-            .help("Lists the temporary folders of Vidmerger and their disk usage, then exits")
+            .help("Lists the temporary folders of Vidmerger and their disk usage, then offers to delete them")
             .action(ArgAction::SetTrue)
         )
         .arg(Arg::new("clean")

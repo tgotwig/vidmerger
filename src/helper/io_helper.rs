@@ -10,7 +10,7 @@ use nanoid::nanoid;
 use std::cmp::Ordering;
 use std::env::temp_dir;
 use std::fs::{self, canonicalize, File};
-use std::io::{self, Result, Write};
+use std::io::{self, IsTerminal, Result, Write};
 use std::iter::Peekable;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -170,18 +170,21 @@ pub fn path_bufs_to_sorted_strings(path_bufs: &[PathBuf]) -> Vec<String> {
 /// Waits for ENTER to continue, ESC to exit with status 0, or Ctrl+C to exit with status 130.
 /// Panics if the terminal's raw mode or key reading fails.
 pub fn wait_for_enter_or_esc_key() {
-  println!("❓ Press ENTER to continue or ESC to cancel...");
+  if !ask_enter_or_esc("❓ Press ENTER to continue or ESC to cancel...") {
+    process::exit(0);
+  }
+}
+
+/// Prints `question`, then returns true for ENTER and false for ESC. Ctrl+C exits with status 130.
+/// Panics if the terminal's raw mode or key reading fails.
+pub fn ask_enter_or_esc(question: &str) -> bool {
+  println!("{question}");
   enable_raw_mode().unwrap();
-  loop {
+  let answer = loop {
     if let Event::Key(key_event) = read().unwrap() {
       match key_event.code {
-        KeyCode::Enter => {
-          break;
-        }
-        KeyCode::Esc => {
-          disable_raw_mode().unwrap();
-          process::exit(0);
-        }
+        KeyCode::Enter => break true,
+        KeyCode::Esc => break false,
         KeyCode::Char('c' | 'C') if key_event.modifiers.contains(KeyModifiers::CONTROL) => {
           disable_raw_mode().unwrap();
           process::exit(130);
@@ -189,8 +192,15 @@ pub fn wait_for_enter_or_esc_key() {
         _ => {}
       }
     }
-  }
+  };
   disable_raw_mode().unwrap();
+  answer
+}
+
+/// Whether a person can answer a question: both input and output are a terminal. Scripts, pipes
+/// and tests are not, so they never wait for a key.
+pub fn is_interactive() -> bool {
+  io::stdin().is_terminal() && io::stdout().is_terminal()
 }
 
 /// The commands that shut down this OS, in the order they are tried. Like the desktop's own
