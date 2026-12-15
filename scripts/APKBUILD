@@ -3,7 +3,7 @@
 # Template for the package in the own APK repository. On each release, scripts/apk-package.sh
 # sets pkgver and the checksum and builds it, scripts/apk-repo.sh adds it to the signed repository.
 pkgname=vidmerger
-pkgver=0.4.4
+pkgver=0.4.5
 pkgrel=0
 pkgdesc="Merge multiple videos with FFmpeg and add chapters from the file names"
 url="https://github.com/tgotwig/vidmerger"

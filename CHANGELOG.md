@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 🎉 [0.4.5] - 2026-12-15
+
 ### Added
 
 - `--clean` deletes the temporary folders that `--scan` lists and shows the space it freed. It asks first (skip with `-y`) and needs neither FFmpeg nor a target folder.

@@ -2,7 +2,7 @@
 # Template for the package in the own pacman repository. On each release, scripts/arch-package.sh
 # sets pkgver and sha256sums and builds it, scripts/arch-repo.sh adds it to the signed repository.
 pkgname=vidmerger
-pkgver=0.4.4
+pkgver=0.4.5
 pkgrel=1
 pkgdesc="A wrapper around FFmpeg which simplifies merging multiple videos and adds chapters from the file names"
 arch=('x86_64' 'aarch64')

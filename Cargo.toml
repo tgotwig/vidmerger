@@ -10,7 +10,7 @@ license = "MIT"
 name = "vidmerger"
 readme = "README.md"
 repository = "https://github.com/tgotwig/vidmerger"
-version = "0.4.4"
+version = "0.4.5"
 
 # Used by `cargo deb` to build the .deb files for the APT repository (see scripts/apt-repo.sh).
 [package.metadata.deb]

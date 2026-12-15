@@ -18,7 +18,7 @@ impl Cli {
 
 pub fn command() -> Command {
   Command::new("vidmerger")
-        .version("0.4.4")
+        .version("0.4.5")
         .author("Thomas Gotwig")
         // A flag given twice (`-y -y`, e.g. from a wrapper script that adds its own) is fine.
         .args_override_self(true)
