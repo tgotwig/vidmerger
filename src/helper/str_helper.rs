@@ -71,16 +71,15 @@ pub fn create_order_of_merging(ffmpeg_input_content: &str) -> String {
   ffmpeg_input_content
     .lines()
     .map(|line| {
-      format!(
-        "  {}",
-        blue(
-          line
-            .split(['/', '\\'])
-            .next_back()
-            .unwrap()
-            .replace('\'', "")
-        )
-      )
+      // Undo the quoting of `gen_input_file_content_for_ffmpeg` before taking the file name,
+      // because the `\` of an escaped quote (`'\''`) would look like a path separator.
+      let path = line
+        .strip_prefix("file '")
+        .and_then(|rest| rest.strip_suffix('\''))
+        .unwrap_or(line)
+        .replace(r"'\''", "'");
+      let name = path.rsplit(['/', '\\']).next().unwrap_or(&path);
+      format!("  {}", blue(name))
     })
     .collect::<Vec<String>>()
     .join("\n")
@@ -178,6 +177,27 @@ mod tests {
     assert_eq!(
       create_order_of_merging("C:\\target_dir\\1.mp4\nC:\\target_dir\\2.mp4"),
       "  1.mp4\n  2.mp4"
+    );
+  }
+
+  #[test]
+  fn test_create_order_of_merging_with_escaped_single_quotes() {
+    let content = concat!(
+      "file '/target_dir/14-geass-hunt.mp4'\n",
+      "file '/target_dir/15-the-cs'\\''-world.mp4'\n",
+      "file '/target_dir/23-schneizel'\\''s-guise.mp4'\n",
+    );
+    assert_eq!(
+      create_order_of_merging(content),
+      "  14-geass-hunt.mp4\n  15-the-cs'-world.mp4\n  23-schneizel's-guise.mp4"
+    );
+  }
+
+  #[test]
+  fn test_create_order_of_merging_with_escaped_single_quotes_and_backslashes() {
+    assert_eq!(
+      create_order_of_merging("file 'C:\\target_dir\\23-schneizel'\\''s-guise.mp4'\n"),
+      "  23-schneizel's-guise.mp4"
     );
   }
 
