@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The order of merging shows file names with a `'` in full. Before, `15-the-cs'-world.mp4` was shown as `-world.mp4`. Only the list was wrong, the merge used the right files.
+
 ## 🎉 [0.4.5] - 2026-12-15
 
 ### Added
