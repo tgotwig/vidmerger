@@ -329,15 +329,16 @@ pub fn plan_merge(
     .collect();
   // Converted inputs always get H.264 video, so copied inputs could have a different video
   // codec and break `-c copy`. If any input is converted, convert all of them. Music files have no
-  // video, so there an input that fits is copied, which keeps its quality. This does not work when
-  // the first input needs its own header, because converted inputs have another one. AAC never works:
-  // HE-AAC and AAC-LC have the same name, but not the same header.
-  let first_needs_own_header = reference_layout
+  // video, so there an input that fits is copied, which keeps its quality. Converted inputs have no
+  // subtitles and a new header, so this only works when the first input has neither subtitles nor a
+  // header that it needs. AAC never works: HE-AAC and AAC-LC have the same name, but not the same
+  // header.
+  let first_is_plain_audio = reference_layout
     .iter()
     .flatten()
-    .any(|(_, _, header)| header.is_some());
+    .all(|(kind, _, header)| kind == "audio" && header.is_none());
   let copies_fitting_inputs =
-    audio_only && !first_needs_own_header && profile.is_some_and(|p| p.codec != "aac");
+    audio_only && first_is_plain_audio && profile.is_some_and(|p| p.codec != "aac");
   let convert_all =
     force_convert || (!copies_fitting_inputs && decisions.iter().any(|(convert, _)| *convert));
   let actions = decisions
@@ -1209,6 +1210,33 @@ mod test_plan_merge_music {
       vec![InputAction::Copy, CONVERT, InputAction::Copy]
     );
     assert_eq!(plan.converted_format, "mp3");
+  }
+
+  #[test]
+  fn converts_every_file_with_subtitles_when_one_does_not_fit() {
+    // A conversion drops the subtitles. Next to a copied file with subtitles, the audio of the
+    // converted one would end up in the subtitle track.
+    let subtitles = MediaStream {
+      kind: "subtitle".into(),
+      codec: "webvtt".into(),
+      ..Default::default()
+    };
+    let stereo = vec![subtitles.clone(), audio("opus", 48_000)];
+    let mono = vec![
+      subtitles,
+      MediaStream {
+        channels: Some(1),
+        ..audio("opus", 48_000)
+      },
+    ];
+    assert_eq!(
+      plan("webm", &[stereo.clone(), mono]).actions,
+      vec![CONVERT, CONVERT]
+    );
+    assert_eq!(
+      plan("webm", &[stereo.clone(), stereo]).actions,
+      vec![InputAction::Copy, InputAction::Copy]
+    );
   }
 
   #[test]
