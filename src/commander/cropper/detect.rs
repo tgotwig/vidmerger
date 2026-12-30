@@ -7,11 +7,15 @@ use crate::commander::_cmd::{get_media_seconds, probe_streams};
 use std::process::Command;
 
 /// Returns the crop value (`w:h:x:y`) and the file's duration for a file that has black bars,
-/// or `None` when it has no video, has no bars, or the detection fails. The duration is returned
-/// so the encode step can reuse it instead of probing the file again.
+/// or `None` when it has no video, has no bars, or the detection fails. The cover image of a music
+/// file is not a video. The duration is returned so the encode step can reuse it instead of probing
+/// the file again.
 pub fn detect_black_bars(file: &str) -> Option<(String, f64)> {
   let streams = probe_streams(file).ok()?;
-  if !streams.iter().any(|stream| stream.kind == "video") {
+  if !streams
+    .iter()
+    .any(|stream| stream.kind == "video" && !stream.attached_pic)
+  {
     return None;
   }
   let (width, height) = frame_size(file)?;

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- FLAC files can be merged (#188). Before, they were converted to AAC, which a `.flac` file cannot hold, and the merge failed. The output is lossless if all files have the same sample rate, number of channels and bit depth. Otherwise they are converted to match the first file.
+- Other audio files keep their codec too: AC-3, AU, DTS, MP2, Ogg, Opus and WAV, and the audio of MPEG and WebM videos. Before, these merges failed, or wrote AAC into a `.wav` file. Here too, a file with another sample rate or number of channels is converted to match the first file. This also works for MP3 now.
+- Music files with cover images can be merged. The output gets the cover of the first file if every file has a cover of the same image type and the format can hold it (e.g. FLAC, MP3 and M4A). Before, most of these merges failed.
 - The order of merging shows file names with a `'` in full. Before, `15-the-cs'-world.mp4` was shown as `-world.mp4`. Only the list was wrong, the merge used the right files.
 
 ## 🎉 [0.4.5] - 2026-12-15

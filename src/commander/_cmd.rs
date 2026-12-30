@@ -9,10 +9,11 @@ use crate::helper::io_helper::verbose;
 use crate::helper::progress_helper::ProgressBar;
 use crate::helper::str_helper::blue;
 use clap::ArgMatches;
-use encoder::convert_with_cpu_fallback;
+use encoder::{audio_encode_args, convert_with_cpu_fallback};
 use lazy_static::lazy_static;
 use parse::{
-  is_hevc_codec_output, parse_bit_rate, parse_flat_chapters, parse_flat_streams, parse_out_time_us,
+  is_hevc_codec_output, parse_bit_rate, parse_flat_chapters, parse_flat_streams,
+  parse_opus_headers, parse_out_time_us,
 };
 use path_slash::PathBufExt;
 use std::{
@@ -30,16 +31,28 @@ lazy_static! {
 /// and keep stderr short. Used when not in verbose mode.
 pub const PROGRESS_ARGS: [&str; 5] = ["-progress", "pipe:1", "-nostats", "-loglevel", "error"];
 
+/// Which streams the merge keeps, and how it writes them. The default copies all of them.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct MergeTarget {
+  /// Output video indices that are flagged as an attached picture again, because the concat step
+  /// drops that flag even though the cover itself is kept.
+  pub attached_covers: Vec<usize>,
+  /// Leaves out every video stream. For music files whose covers cannot be kept.
+  pub drop_video: bool,
+  /// Encodes the audio to FLAC instead of copying it, which loses no quality. A FLAC header holds
+  /// the length and the checksum of the audio, and a copy would keep those of the first input.
+  pub encode_flac: bool,
+}
+
 /// Merges the files with stream copy and shows a 0–100% progress bar.
-/// `total_seconds` is the combined length of all input files. Each output video index in
-/// `attached_covers` is flagged as an attached picture again, because the concat step drops that
-/// flag even though the cover itself is kept.
+/// `total_seconds` is the combined length of all input files. `target` holds the exceptions from
+/// copying every stream as it is.
 pub fn merge(
   input: String,
   output: &str,
   chapters: &str,
   total_seconds: f64,
-  attached_covers: &[usize],
+  target: &MergeTarget,
 ) -> Output {
   let mut args: Vec<&str> = vec![
     "-y",
@@ -69,7 +82,15 @@ pub fn merge(
     "-write_tmcd",
     "0",
   ];
-  let cover_flags: Vec<String> = attached_covers
+  if target.drop_video {
+    args.extend(["-map", "-0:v"]);
+  }
+  if target.encode_flac {
+    // Without `-strict experimental`, FFmpeg lowers FLAC with 32 bits to 24 bits.
+    args.extend(["-c:a", "flac", "-strict", "experimental"]);
+  }
+  let cover_flags: Vec<String> = target
+    .attached_covers
     .iter()
     .map(|index| format!("-disposition:v:{index}"))
     .collect();
@@ -96,17 +117,20 @@ pub fn merge(
   run_with_progress(&args, "Merging videos", total_seconds)
 }
 
-/// The video settings of one converted input: the `(width, height)` it is scaled to (if any),
-/// and which secondary video streams are copied (their index among the video streams, starting at 1).
+/// The video settings of one converted input: whether it has a picture to encode, the
+/// `(width, height)` the picture is scaled to (if any), and which other video streams are copied
+/// (their index among the video streams). The picture is video stream 0. Music files have no
+/// picture, so there a cover image can be video stream 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoTarget {
+  pub has_picture: bool,
   pub size: Option<(u32, u32)>,
   pub keep_video_streams: Vec<usize>,
 }
 
-/// Converts one input to an MP4 file that is safe to merge.
+/// Converts one input to a file that is safe to merge. The extension of `output` sets its format.
 /// Only video and audio streams are mapped, so data streams (e.g. `tmcd`) are dropped.
-/// Video is re-encoded to H.264. Audio is encoded to AAC with the shared `profile`.
+/// Video is re-encoded to H.264. Audio is encoded to the codec of the shared `profile`.
 /// `silent_tracks` silent audio tracks are added after the input's own audio, so the output has
 /// the track count the merge needs. Each silent track lasts as long as the input. Chapters are dropped, the merge adds them. `-write_tmcd 0` stops the MP4/MOV muxer from
 /// adding a `tmcd` track again. If `video.size` is set, the video is scaled to fit and padded with
@@ -120,6 +144,18 @@ pub fn convert_for_merge(
   duration_seconds: f64,
   video: VideoTarget,
 ) -> Output {
+  // Without a picture there is no video encoder to choose, and none to replace after a failure.
+  if !video.has_picture {
+    return run_convert(
+      input,
+      output,
+      profile,
+      silent_tracks,
+      None,
+      duration_seconds,
+      video,
+    );
+  }
   // The merge chooses one video codec for every input (see `plan_merge`), so the converter does
   // not pick its own. HEVC uses the hardware HEVC encoder, H.264 uses the H.264 encoder.
   let encoder = if hevc {
@@ -136,7 +172,7 @@ pub fn convert_for_merge(
         output,
         profile,
         silent_tracks,
-        encoder,
+        Some(encoder),
         duration_seconds,
         video.clone(),
       )
@@ -197,13 +233,14 @@ pub fn video_bit_rate(input: &str) -> Option<u64> {
   parse_bit_rate(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// Runs one conversion with the given H.264 `encoder`. See `convert_for_merge`.
+/// Runs one conversion with the given video `encoder`, or without a picture when there is none.
+/// See `convert_for_merge`.
 fn run_convert(
   input: &str,
   output: &str,
   profile: Option<AudioProfile>,
   silent_tracks: usize,
-  encoder: &str,
+  encoder: Option<&str>,
   duration_seconds: f64,
   video: VideoTarget,
 ) -> Output {
@@ -224,7 +261,9 @@ fn run_convert(
   }
   // The picture is video stream 0, which is re-encoded. A cover image (e.g. PNG) is video stream 1,
   // which is copied as it is. Video is mapped first, then the audio tracks.
-  args.extend(["-map", "0:v:0?"].map(String::from));
+  if encoder.is_some() {
+    args.extend(["-map", "0:v:0?"].map(String::from));
+  }
   for index in &video.keep_video_streams {
     args.extend(["-map".to_string(), format!("0:v:{index}?")]);
   }
@@ -238,25 +277,25 @@ fn run_convert(
       ),
     ]);
   }
-  args.push("-c:v:0".to_string());
-  args.push(encoder.to_string());
-  // Apple players only open HEVC in MP4 when it is tagged `hvc1`.
-  if encoder.starts_with("hevc") {
-    args.extend(["-tag:v:0", "hvc1"].map(String::from));
-  }
-  // Keep the source's video bitrate on long inputs (see `keep_source_bit_rate`).
-  if let Some(bit_rate) = keep_source_bit_rate(input, duration_seconds) {
-    args.extend(["-b:v:0".to_string(), bit_rate.to_string()]);
+  if let Some(encoder) = encoder {
+    args.push("-c:v:0".to_string());
+    args.push(encoder.to_string());
+    // Apple players only open HEVC in MP4 when it is tagged `hvc1`.
+    if encoder.starts_with("hevc") {
+      args.extend(["-tag:v:0", "hvc1"].map(String::from));
+    }
+    // Keep the source's video bitrate on long inputs (see `keep_source_bit_rate`).
+    if let Some(bit_rate) = keep_source_bit_rate(input, duration_seconds) {
+      args.extend(["-b:v:0".to_string(), bit_rate.to_string()]);
+    }
   }
   // Output video streams: 0 is the re-encoded picture, so the kept streams are 1, 2, ...
-  for output_index in 1..=video.keep_video_streams.len() {
+  // Without a picture they start at 0.
+  let first_kept = usize::from(encoder.is_some());
+  for output_index in first_kept..first_kept + video.keep_video_streams.len() {
     args.extend([format!("-c:v:{output_index}"), "copy".to_string()]);
   }
-  args.extend(["-c:a", "aac"].map(String::from));
-  if let Some(profile) = profile {
-    args.extend(["-ar".to_string(), profile.sample_rate.to_string()]);
-    args.extend(["-ac".to_string(), profile.channels.to_string()]);
-  }
+  args.extend(audio_encode_args(profile));
   // The chapters are added by the merge. Kept here, they would add a chapter track that only
   // some inputs have, and the concat demuxer would mix up the stream indexes.
   args.extend(["-map_chapters", "-1", "-write_tmcd", "0"].map(String::from));
@@ -414,42 +453,71 @@ pub fn adjust_fps_by_ffmpeg(
 
 /// One stream reported by ffprobe. `sample_rate` and `channels` are only set for audio.
 /// `attached_pic` is true for a cover image stored as a video stream (ffprobe's `attached_pic`
-/// disposition), such as album art.
-#[derive(Debug, PartialEq, Eq, Clone)]
+/// disposition), such as album art. `bits` is the bit depth of lossless audio. `header` is a hash
+/// of the codec's header (FFmpeg's extradata), if it has one. For Opus it is only the part that
+/// changes the sound (see `parse_opus_headers`).
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
 pub struct MediaStream {
   pub kind: String,
   pub codec: String,
   pub sample_rate: Option<u32>,
   pub channels: Option<u32>,
   pub attached_pic: bool,
+  pub bits: Option<u32>,
+  pub header: Option<String>,
 }
 
-/// Audio settings that all merged inputs share (sample rate in Hz, channel count).
+/// Audio settings that all merged inputs share: the codec (ffprobe's name for it), the sample rate
+/// in Hz, the channel count, and the bit depth if the codec is lossless.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct AudioProfile {
+  pub codec: &'static str,
   pub sample_rate: u32,
   pub channels: u32,
+  pub bits: Option<u32>,
 }
 
-/// Lists the streams of a media file with one ffprobe call.
-/// Returns `Err` if ffprobe fails or an audio stream lacks its sample rate or channels.
-pub fn probe_streams(media_path: &str) -> Result<Vec<MediaStream>, String> {
+/// Runs ffprobe on a media file and returns its output. `args` say what it shows.
+fn run_ffprobe(args: &[&str], media_path: &str) -> Result<String, String> {
   let output = Command::new("ffprobe")
-    .args([
-      "-v",
-      "error",
-      "-show_entries",
-      "stream=codec_type,codec_name,sample_rate,channels:stream_disposition=attached_pic",
-      "-of",
-      "flat",
-      media_path,
-    ])
+    .args(["-v", "error", "-of", "flat"])
+    .args(args)
+    .arg(media_path)
     .output()
     .map_err(|err| err.to_string())?;
   if !output.status.success() {
     return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
   }
-  parse_flat_streams(&String::from_utf8_lossy(&output.stdout))
+  Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+/// Lists the streams of a media file with one ffprobe call, or with two if it has Opus audio.
+/// Returns `Err` if ffprobe fails or an audio stream lacks its sample rate or channels.
+pub fn probe_streams(media_path: &str) -> Result<Vec<MediaStream>, String> {
+  let entries = "stream=codec_type,codec_name,sample_rate,channels,bits_per_raw_sample,\
+                 extradata_hash:stream_disposition=attached_pic";
+  let args = ["-show_data_hash", "md5", "-show_entries", entries];
+  let mut streams = parse_flat_streams(&run_ffprobe(&args, media_path)?)?;
+  // Opus headers also differ in fields that do not change the sound, so a hash of them is no help.
+  // Only audio is dumped, because the dump of an attached font would hold the whole font file.
+  if streams.iter().any(|stream| stream.codec == "opus") {
+    let entries = "stream=extradata";
+    let args = [
+      "-select_streams",
+      "a",
+      "-show_data",
+      "-show_entries",
+      entries,
+    ];
+    let headers = parse_opus_headers(&run_ffprobe(&args, media_path)?);
+    let audio = streams.iter_mut().filter(|stream| stream.kind == "audio");
+    for (stream, header) in audio.zip(headers) {
+      if stream.codec == "opus" {
+        stream.header = header;
+      }
+    }
+  }
+  Ok(streams)
 }
 
 /// One chapter stored in an input file. Times are in seconds from the start of that file.
@@ -463,24 +531,11 @@ pub struct InputChapter {
 /// Lists the chapters stored in a media file with one ffprobe call.
 /// Returns `Err` if ffprobe fails. A file without chapters gives an empty list.
 pub fn probe_chapters(media_path: &str) -> Result<Vec<InputChapter>, String> {
-  let output = Command::new("ffprobe")
-    .args([
-      "-v",
-      "error",
-      "-show_entries",
-      "chapter=start_time,end_time:chapter_tags=title",
-      "-of",
-      "flat",
-      media_path,
-    ])
-    .output()
-    .map_err(|err| err.to_string())?;
-  if !output.status.success() {
-    return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-  }
-  Ok(parse_flat_chapters(&String::from_utf8_lossy(
-    &output.stdout,
-  )))
+  let args = [
+    "-show_entries",
+    "chapter=start_time,end_time:chapter_tags=title",
+  ];
+  Ok(parse_flat_chapters(&run_ffprobe(&args, media_path)?))
 }
 
 /// Returns the length of a media file in seconds, read with ffprobe.
@@ -536,6 +591,7 @@ pub fn describe(program: &str, args: &[&str]) -> String {
 #[cfg(test)]
 mod test_ffmpeg_integration {
   use super::AudioProfile;
+  use super::MergeTarget;
   use super::VideoTarget;
   use super::{
     adjust_fps_by_ffmpeg, convert_for_merge, get_media_seconds, merge, probe_chapters,
@@ -614,6 +670,29 @@ mod test_ffmpeg_integration {
     assert_eq!(audio.codec, "aac");
     assert_eq!(audio.sample_rate, Some(44100));
     assert_eq!(audio.channels, Some(1));
+  }
+
+  #[test]
+  fn probe_streams_reads_the_gain_of_opus_files() {
+    let dir = TempDir::new("opus-gain");
+    // The gain is a number in the header that tells players to make the file louder or quieter.
+    let header = |name: &str, gain: &str| {
+      let path = dir.path(name);
+      let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1"])
+        .args(["-c:a", "libopus", "-bsf:a"])
+        .arg(format!("opus_metadata=gain={gain}"))
+        .arg(&path)
+        .status()
+        .expect("ffmpeg must be installed");
+      assert!(status.success(), "failed to create the Opus test file");
+      let streams = probe_streams(path.to_str().unwrap()).unwrap();
+      streams[0].header.clone()
+    };
+    assert_eq!(header("normal.opus", "0"), None);
+    let louder = header("louder.opus", "1536");
+    assert!(louder.is_some());
+    assert_ne!(louder, header("quieter.opus", "-1536"));
   }
 
   #[test]
@@ -718,6 +797,7 @@ mod test_ffmpeg_integration {
       false,
       1.0,
       VideoTarget {
+        has_picture: true,
         size: None,
         keep_video_streams: vec![],
       },
@@ -741,8 +821,10 @@ mod test_ffmpeg_integration {
     make_clip(&input, true);
 
     let profile = AudioProfile {
+      codec: "aac",
       sample_rate: 48_000,
       channels: 2,
+      bits: None,
     };
     let result = convert_for_merge(
       input.to_str().unwrap(),
@@ -752,6 +834,7 @@ mod test_ffmpeg_integration {
       false,
       1.0,
       VideoTarget {
+        has_picture: true,
         size: None,
         keep_video_streams: vec![],
       },
@@ -770,6 +853,50 @@ mod test_ffmpeg_integration {
   }
 
   #[test]
+  fn convert_for_merge_writes_music_in_the_codec_of_the_profile() {
+    let dir = TempDir::new("convert-music");
+    let input = dir.path("input.wav");
+    let output = dir.path("converted.wav");
+    let status = Command::new("ffmpeg")
+      .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+      .args(["sine=f=440:r=44100:d=1", "-c:a", "pcm_s16le"])
+      .arg(&input)
+      .status()
+      .expect("ffmpeg must be installed");
+    assert!(status.success(), "failed to create the test file");
+
+    let result = convert_for_merge(
+      input.to_str().unwrap(),
+      output.to_str().unwrap(),
+      Some(AudioProfile {
+        codec: "pcm_s24le",
+        sample_rate: 48_000,
+        channels: 2,
+        bits: Some(24),
+      }),
+      0,
+      false,
+      1.0,
+      VideoTarget {
+        has_picture: false,
+        size: None,
+        keep_video_streams: vec![],
+      },
+    );
+    assert!(
+      result.status.success(),
+      "{}",
+      String::from_utf8_lossy(&result.stderr)
+    );
+
+    let streams = probe_streams(output.to_str().unwrap()).unwrap();
+    assert_eq!(streams.len(), 1);
+    assert_eq!(streams[0].codec, "pcm_s24le");
+    assert_eq!(streams[0].sample_rate, Some(48_000));
+    assert_eq!(streams[0].channels, Some(2));
+  }
+
+  #[test]
   fn convert_for_merge_scales_and_pads_to_the_target_size() {
     let dir = TempDir::new("scale-target");
     let input = dir.path("input.mp4");
@@ -784,6 +911,7 @@ mod test_ffmpeg_integration {
       false,
       1.0,
       VideoTarget {
+        has_picture: true,
         size: Some((160, 240)),
         keep_video_streams: vec![],
       },
@@ -828,8 +956,10 @@ mod test_ffmpeg_integration {
     assert!(status.success(), "failed to create the cover test clip");
 
     let profile = AudioProfile {
+      codec: "aac",
       sample_rate: 48_000,
       channels: 2,
+      bits: None,
     };
     let result = convert_for_merge(
       input.to_str().unwrap(),
@@ -839,6 +969,7 @@ mod test_ffmpeg_integration {
       false,
       1.0,
       VideoTarget {
+        has_picture: true,
         size: None,
         keep_video_streams: vec![1],
       },
@@ -885,8 +1016,10 @@ mod test_ffmpeg_integration {
     assert!(status.success(), "failed to create the BMP cover test clip");
 
     let profile = AudioProfile {
+      codec: "aac",
       sample_rate: 48_000,
       channels: 2,
+      bits: None,
     };
     let result = convert_for_merge(
       input.to_str().unwrap(),
@@ -896,6 +1029,7 @@ mod test_ffmpeg_integration {
       false,
       1.0,
       VideoTarget {
+        has_picture: true,
         size: None,
         keep_video_streams: vec![1],
       },
@@ -959,7 +1093,7 @@ mod test_ffmpeg_integration {
       output.to_str().unwrap(),
       chapters.to_str().unwrap(),
       2.0,
-      &[],
+      &MergeTarget::default(),
     );
     assert!(
       result.status.success(),
@@ -1012,7 +1146,7 @@ mod test_ffmpeg_integration {
       output.to_str().unwrap(),
       chapters.to_str().unwrap(),
       2.0,
-      &[],
+      &MergeTarget::default(),
     );
     assert!(
       result.status.success(),
@@ -1054,8 +1188,10 @@ mod test_ffmpeg_integration {
     make_clip(&input, false);
 
     let profile = AudioProfile {
+      codec: "aac",
       sample_rate: 44_100,
       channels: 1,
+      bits: None,
     };
     let result = convert_for_merge(
       input.to_str().unwrap(),
@@ -1065,6 +1201,7 @@ mod test_ffmpeg_integration {
       false,
       1.0,
       VideoTarget {
+        has_picture: true,
         size: None,
         keep_video_streams: vec![],
       },
