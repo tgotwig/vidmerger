@@ -64,6 +64,10 @@ name = "e2e"
 path = "tests/e2e.rs"
 
 [[test]]
+name = "e2e-audio"
+path = "tests/e2e-audio.rs"
+
+[[test]]
 name = "e2e-mov"
 path = "tests/e2e-mov.rs"
 

@@ -151,6 +151,24 @@ mod test_cropper_integration {
   }
 
   #[test]
+  fn detect_black_bars_ignores_the_cover_of_a_music_file() {
+    let clip =
+      Clip(std::env::temp_dir().join(format!("vidmerger-crop-cover-{}.flac", std::process::id())));
+    // A white 320x180 picture between black bars, stored as the cover image.
+    let status = Command::new("ffmpeg")
+      .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2"])
+      .args(["-f", "lavfi", "-i", "color=c=white:s=320x180:d=1"])
+      .args(["-map", "0", "-map", "1", "-vf", "pad=320:240:0:30:black"])
+      .args(["-c:a", "flac", "-c:v", "mjpeg", "-frames:v", "1"])
+      .args(["-disposition:v", "attached_pic"])
+      .arg(clip.path())
+      .status()
+      .expect("ffmpeg must be installed");
+    assert!(status.success(), "failed to create the music test file");
+    assert_eq!(detect_black_bars(clip.path()), None);
+  }
+
+  #[test]
   fn crop_black_bars_writes_cropped_file_and_returns_new_paths() {
     let barred = Clip::new("crop-barred", true);
     let full = Clip::new("crop-full", false);

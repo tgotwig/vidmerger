@@ -136,6 +136,11 @@ fn stream_from_fields(fields: &BTreeMap<&str, &str>) -> Result<MediaStream, Stri
     sample_rate,
     channels,
     attached_pic,
+    // `N/A` for codecs without a bit depth, so it is not a number then.
+    bits: fields
+      .get("bits_per_raw_sample")
+      .and_then(|v| v.parse::<u32>().ok()),
+    header: fields.get("extradata_hash").map(|hash| hash.to_string()),
   })
 }
 
@@ -308,16 +313,14 @@ mod test_parse_flat_streams {
         MediaStream {
           kind: "video".into(),
           codec: "h264".into(),
-          sample_rate: None,
-          channels: None,
-          attached_pic: false,
+          ..Default::default()
         },
         MediaStream {
           kind: "audio".into(),
           codec: "aac".into(),
           sample_rate: Some(44100),
           channels: Some(1),
-          attached_pic: false,
+          ..Default::default()
         },
       ])
     );
@@ -334,6 +337,30 @@ mod test_parse_flat_streams {
     let streams = parse_flat_streams(text).unwrap();
     assert!(!streams[0].attached_pic);
     assert!(streams[1].attached_pic);
+  }
+
+  #[test]
+  fn reads_the_bit_depth_and_the_header_hash() {
+    let text = "streams.stream.0.codec_name=\"flac\"\n\
+                streams.stream.0.codec_type=\"audio\"\n\
+                streams.stream.0.sample_rate=\"48000\"\n\
+                streams.stream.0.channels=2\n\
+                streams.stream.0.bits_per_raw_sample=\"24\"\n\
+                streams.stream.0.extradata_hash=\"MD5:11b30828\"\n";
+    let streams = parse_flat_streams(text).unwrap();
+    assert_eq!(streams[0].bits, Some(24));
+    assert_eq!(streams[0].header.as_deref(), Some("MD5:11b30828"));
+  }
+
+  #[test]
+  fn reads_no_bit_depth_from_a_lossy_codec() {
+    let text = "streams.stream.0.codec_name=\"mp3\"\n\
+                streams.stream.0.codec_type=\"audio\"\n\
+                streams.stream.0.sample_rate=\"48000\"\n\
+                streams.stream.0.channels=2\n\
+                streams.stream.0.bits_per_raw_sample=\"N/A\"\n";
+    let streams = parse_flat_streams(text).unwrap();
+    assert_eq!((streams[0].bits, streams[0].header.as_ref()), (None, None));
   }
 
   #[test]

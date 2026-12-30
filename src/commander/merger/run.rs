@@ -1,6 +1,6 @@
 //! Runs a merge plan: converts the inputs that need it and merges them with FFmpeg.
 use super::plan::{InputAction, MergePlan};
-use crate::commander::_cmd::{self, VideoTarget};
+use crate::commander::_cmd::{self, MergeTarget, VideoTarget};
 use crate::helper::str_helper::gen_input_file_content_for_ffmpeg;
 use std::fs;
 use std::path::Path;
@@ -32,7 +32,9 @@ pub fn run_plan(
     println!("⚠️  A HEVC conversion fell back to H.264, converting every input to H.264");
     let h264_plan = MergePlan {
       profile: plan.profile,
+      audio_only: plan.audio_only,
       hevc: false,
+      converted_format: plan.converted_format.clone(),
       video_size: plan.video_size.clone(),
       keep_video_streams: plan.keep_video_streams.clone(),
       attached_covers: plan.attached_covers.clone(),
@@ -62,7 +64,11 @@ pub fn run_plan(
     output,
     chapters,
     total_seconds,
-    &plan.attached_covers,
+    &MergeTarget {
+      attached_covers: plan.attached_covers.clone(),
+      drop_video: plan.audio_only && plan.keep_video_streams.is_empty(),
+      encode_flac: plan.profile.is_some_and(|p| p.codec == "flac"),
+    },
   )
 }
 
@@ -72,7 +78,7 @@ fn is_hevc_file(path: &str) -> bool {
 }
 
 /// Returns the path to merge for each input, in the same order as the inputs. Copied inputs
-/// keep their path. Converted inputs are written as MP4 files in `tmp_dir`.
+/// keep their path. Converted inputs are written to `tmp_dir`, in the format the plan says.
 pub fn convert_inputs(
   inputs_with_durations: &[(String, f64)],
   plan: &MergePlan,
@@ -85,7 +91,7 @@ pub fn convert_inputs(
     .map(|(index, ((input, duration), action))| match action {
       InputAction::Copy => input.clone(),
       InputAction::Convert { silent_audio } => {
-        let output = tmp_dir.join(format!("converted_{index}.mp4"));
+        let output = tmp_dir.join(format!("converted_{index}.{}", plan.converted_format));
         let output = output.to_string_lossy().to_string();
         let res = _cmd::convert_for_merge(
           input,
@@ -102,6 +108,7 @@ pub fn convert_inputs(
           plan.hevc,
           *duration,
           VideoTarget {
+            has_picture: !plan.audio_only,
             size: plan.video_size[index],
             keep_video_streams: plan.keep_video_streams.clone(),
           },
@@ -171,12 +178,16 @@ mod test_merge_integration {
     make_clip(&input, false);
 
     let profile = AudioProfile {
+      codec: "aac",
       sample_rate: 48_000,
       channels: 2,
+      bits: None,
     };
     let plan = MergePlan {
       profile: Some(profile),
+      audio_only: false,
       hevc: false,
+      converted_format: "mp4".into(),
       actions: vec![InputAction::Convert { silent_audio: true }],
       video_size: vec![None],
       keep_video_streams: vec![],
@@ -215,10 +226,14 @@ mod test_merge_integration {
 
     let plan = MergePlan {
       profile: Some(AudioProfile {
+        codec: "aac",
         sample_rate: 44_100,
         channels: 1,
+        bits: None,
       }),
+      audio_only: false,
       hevc: false,
+      converted_format: "mp4".into(),
       actions: vec![
         InputAction::Convert { silent_audio: true },
         InputAction::Convert { silent_audio: true },
@@ -385,13 +400,17 @@ mod test_merge_integration {
     make_clip_with_two_audio_tracks(&two_tracks);
 
     let profile = AudioProfile {
+      codec: "aac",
       sample_rate: 48_000,
       channels: 2,
+      bits: None,
     };
     // The input with fewer tracks comes first. It gets one silent track to match the other.
     let plan = MergePlan {
       profile: Some(profile),
+      audio_only: false,
       hevc: false,
+      converted_format: "mp4".into(),
       actions: vec![
         InputAction::Convert { silent_audio: true },
         InputAction::Convert {
@@ -436,20 +455,20 @@ mod test_merge_integration {
     assert_eq!(audio_tracks, 2, "expected two audio tracks in {streams:?}");
   }
 
-  /// Plans and runs the merge of `files` into `merged.mp4` in `dir`. Returns the plan and the
-  /// output path after asserting that the merge succeeded.
-  fn plan_and_merge(dir: &Path, files: &[String]) -> (MergePlan, PathBuf) {
+  /// Plans and runs the merge of `files` into `merged.<file_format>` in `dir`. Returns the plan and
+  /// the output path after asserting that the merge succeeded.
+  fn plan_and_merge(dir: &Path, files: &[String], file_format: &str) -> (MergePlan, PathBuf) {
     let probes: Vec<Vec<MediaStream>> = files
       .iter()
       .map(|path| probe_streams(path).unwrap())
       .collect();
     let sizes = vec![None; files.len()];
     let cropped = vec![false; files.len()];
-    let plan = plan_merge(&probes, &sizes, &cropped, "mp4", false);
+    let plan = plan_merge(&probes, &sizes, &cropped, file_format, false);
     let concat_list = dir.join("list.txt");
     let chapters = dir.join("chapters.txt");
     fs::write(&chapters, ";FFMETADATA1\n").unwrap();
-    let output = dir.join("merged.mp4");
+    let output = dir.join(format!("merged.{file_format}"));
     let inputs_with_durations: Vec<(String, f64)> =
       files.iter().map(|file| (file.clone(), 1.0)).collect();
     let result = run_plan(
@@ -506,7 +525,7 @@ mod test_merge_integration {
       .collect();
     assert_eq!(kinds, ["video", "audio", "data", "video"]);
 
-    let (plan, output) = plan_and_merge(&dir.0, &files);
+    let (plan, output) = plan_and_merge(&dir.0, &files, "mp4");
     assert_eq!(plan.actions, vec![InputAction::Copy, InputAction::Copy]);
     let streams = probe_streams(output.to_str().unwrap()).unwrap();
     assert!(
@@ -542,12 +561,87 @@ mod test_merge_integration {
       .iter()
       .any(|s| s.kind == "data"));
 
-    let (plan, output) = plan_and_merge(&dir.0, &files);
+    let (plan, output) = plan_and_merge(&dir.0, &files, "mp4");
     assert_eq!(plan.actions, vec![InputAction::Copy, InputAction::Copy]);
     let seconds = get_media_seconds(output.to_str().unwrap()).unwrap();
     assert!(
       (seconds - 2.0).abs() < 0.3,
       "expected about 2s, got {seconds}"
     );
+  }
+
+  /// Decodes the audio of `files` one after the other.
+  fn decode(files: &[&str]) -> Vec<u8> {
+    files
+      .iter()
+      .flat_map(|file| {
+        let output = Command::new("ffmpeg")
+          .args(["-v", "error", "-i", file, "-f", "s32le", "-"])
+          .output()
+          .expect("ffmpeg must be installed");
+        output.stdout
+      })
+      .collect()
+  }
+
+  #[test]
+  fn merge_keeps_every_sample_of_flac_files_with_other_block_sizes() {
+    // FFmpeg drops the audio of a FLAC file when its blocks are larger than those of the first
+    // file, and still reports success. A copy would also keep the length of the first file.
+    let dir = TempDir::new("flac-blocks");
+    let files: Vec<String> = [("1 - first.flac", "1152"), ("2 - second.flac", "4608")]
+      .iter()
+      .map(|(name, block_size)| {
+        let path = dir.0.join(name);
+        let status = Command::new("ffmpeg")
+          .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+          .args(["sine=f=440:r=48000:d=1", "-c:a", "flac"])
+          .args(["-frame_size", block_size])
+          .args(["-sample_fmt", "s32", "-bits_per_raw_sample", "24"])
+          .arg(&path)
+          .status()
+          .expect("ffmpeg must be installed");
+        assert!(status.success(), "failed to create the FLAC test file");
+        path.to_str().unwrap().to_string()
+      })
+      .collect();
+
+    let (_, output) = plan_and_merge(&dir.0, &files, "flac");
+    let output = output.to_str().unwrap();
+    assert_eq!(get_media_seconds(output).unwrap(), 2.0);
+    assert_eq!(probe_streams(output).unwrap()[0].bits, Some(24));
+    assert!(
+      decode(&[output]) == decode(&[&files[0], &files[1]]),
+      "the merged audio differs from the inputs"
+    );
+  }
+
+  #[test]
+  fn merge_flags_the_cover_of_music_files_again() {
+    let dir = TempDir::new("music-cover");
+    let files: Vec<String> = ["1 - first.flac", "2 - second.flac"]
+      .iter()
+      .map(|name| {
+        let path = dir.0.join(name);
+        let status = Command::new("ffmpeg")
+          .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1"])
+          .args(["-f", "lavfi", "-i", "color=c=red:s=64x64:d=1"])
+          .args(["-map", "0", "-map", "1", "-c:a", "flac", "-c:v", "mjpeg"])
+          .args(["-frames:v", "1", "-disposition:v", "attached_pic"])
+          .arg(&path)
+          .status()
+          .expect("ffmpeg must be installed");
+        assert!(status.success(), "failed to create the cover test file");
+        path.to_str().unwrap().to_string()
+      })
+      .collect();
+
+    let (_, output) = plan_and_merge(&dir.0, &files, "flac");
+    let streams = probe_streams(output.to_str().unwrap()).unwrap();
+    let kinds: Vec<(&str, bool)> = streams
+      .iter()
+      .map(|s| (s.codec.as_str(), s.attached_pic))
+      .collect();
+    assert_eq!(kinds, [("flac", false), ("mjpeg", true)]);
   }
 }
