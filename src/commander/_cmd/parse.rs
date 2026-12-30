@@ -109,6 +109,21 @@ pub fn parse_flat_streams(text: &str) -> Result<Vec<MediaStream>, String> {
   streams.values().map(stream_from_fields).collect()
 }
 
+/// Reads the gain and the channel layout from the headers of Opus audio. `text` is the `-of flat`
+/// output of ffprobe with a hex dump per audio stream, and the result has one entry for each. It is
+/// `None` for the usual header of mono and stereo without a gain. Both fields are in the second line
+/// of the dump. The first line (16 bytes) also differs between files, but does not change the sound.
+pub fn parse_opus_headers(text: &str) -> Vec<Option<String>> {
+  text
+    .lines()
+    .filter(|line| line.contains(".extradata="))
+    .map(|line| {
+      let (_, header) = line.split_once("00000010: ")?;
+      (!header.starts_with("0000 00 ")).then(|| header.to_string())
+    })
+    .collect()
+}
+
 /// Builds one `MediaStream` from its ffprobe fields. Audio needs a sample rate and channels.
 fn stream_from_fields(fields: &BTreeMap<&str, &str>) -> Result<MediaStream, String> {
   let kind = fields.get("codec_type").copied().unwrap_or("unknown");
@@ -292,6 +307,53 @@ mod test_parse_frame {
   fn ignores_other_progress_lines() {
     assert_eq!(parse_frame("out_time_us=230038666"), None);
     assert_eq!(parse_frame("frame=N/A"), None);
+  }
+}
+
+#[cfg(test)]
+mod test_parse_opus_headers {
+  use super::parse_opus_headers;
+
+  /// The output of ffprobe for one audio stream with these two lines of header bytes.
+  fn dump(index: usize, line_1: &str, line_2: &str) -> String {
+    format!(
+      "streams.stream.{index}.extradata=\"\\n00000000: 4f70 7573 4865 6164 {line_1}  OpusHead........\\n\
+       00000010: {line_2:<39}  ...\\n\"\n"
+    )
+  }
+
+  #[test]
+  fn ignores_headers_that_do_not_change_the_sound() {
+    // Another number of skipped samples and another sample rate of the original.
+    let text =
+      dump(0, "0102 3801 80bb 0000", "0000 00") + &dump(1, "0102 000f 44ac 0000", "0000 00");
+    assert_eq!(parse_opus_headers(&text), [None, None]);
+  }
+
+  #[test]
+  fn reads_the_gain() {
+    let line_1 = "0102 3801 80bb 0000";
+    let text =
+      dump(0, line_1, "0000 00") + &dump(1, line_1, "0006 00") + &dump(2, line_1, "00fa 00");
+    let headers = parse_opus_headers(&text);
+    assert_eq!(headers[0], None);
+    assert!(headers[1].is_some() && headers[2].is_some());
+    assert_ne!(headers[1], headers[2]);
+  }
+
+  #[test]
+  fn reads_the_channel_layout_of_surround_sound() {
+    let text = dump(0, "0106 3801 80bb 0000", "0000 0104 0200 0401 0203 05");
+    assert!(parse_opus_headers(&text)[0].is_some());
+  }
+
+  #[test]
+  fn returns_nothing_for_audio_without_an_opus_header() {
+    let text = "streams.stream.0.extradata=\"\\n\"\n".to_string()
+      + &dump(1, "0102 3801 80bb 0000", "0006 00");
+    let headers = parse_opus_headers(&text);
+    assert_eq!(headers[0], None);
+    assert!(headers[1].is_some());
   }
 }
 

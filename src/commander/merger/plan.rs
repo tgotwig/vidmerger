@@ -27,8 +27,8 @@ pub struct MergePlan {
   /// without video.
   pub video_size: Vec<Option<(u32, u32)>>,
   /// Secondary video streams (index among video streams, from 1) kept in converted inputs. Kept
-  /// only when every input has the same secondary video codecs in the same order, and the MP4
-  /// format can hold each codec. Index 1 is the cover image. Music files have no picture, so
+  /// only when every input has the same secondary video codecs in the same order, and the format
+  /// can hold each codec. Index 1 is the cover image. Music files have no picture, so
   /// their covers start at index 0.
   pub keep_video_streams: Vec<usize>,
   /// Output video indices (from 1, or from 0 for music files) of the kept streams that are
@@ -100,19 +100,23 @@ fn audio_codecs(file_format: &str) -> &'static [&'static str] {
   }
 }
 
-/// True for codecs that can only be decoded with the header of their own file. The concat demuxer
-/// keeps only the header of the first input. If the headers differ, a stream copy turns the other
-/// inputs into noise (Vorbis, Speex, Theora) or loses audio (FLAC), and FFmpeg reports no failure.
+/// True for codecs that are only decoded correctly with the header of their own file. The concat
+/// demuxer keeps only the header of the first input. If the headers differ, a stream copy turns the
+/// other inputs into noise (Vorbis, Speex, Theora), loses their audio (FLAC) or plays them too loud
+/// or too quiet (Opus), and FFmpeg reports no failure.
 fn needs_own_header(codec: &str) -> bool {
-  matches!(codec, "flac" | "speex" | "theora" | "vorbis")
+  matches!(codec, "flac" | "opus" | "speex" | "theora" | "vorbis")
 }
 
-/// True when FFmpeg can write a cover image into a music file of this format.
-fn holds_covers(file_format: &str) -> bool {
-  matches!(
-    file_format,
-    "flac" | "m4a" | "m4b" | "m4v" | "mka" | "mkv" | "mp3" | "mp4"
-  )
+/// True when FFmpeg can write a cover image of this codec into a music file of this format. Files
+/// of the MP4 family and MKV get AAC, which is converted in MP4 files.
+fn holds_cover(file_format: &str, codec: &str) -> bool {
+  match file_format {
+    "flac" => matches!(codec, "bmp" | "mjpeg" | "png" | "tiff" | "webp"),
+    "mp3" => matches!(codec, "bmp" | "gif" | "mjpeg" | "png" | "tiff" | "webp"),
+    "m4a" | "m4b" | "m4v" | "mka" | "mkv" | "mp4" => mp4_can_hold_codec(codec, true),
+    _ => false,
+  }
 }
 
 /// Returns the `(width, height)` that most inputs share, or `None` if no input has video. When
@@ -215,18 +219,21 @@ pub fn plan_merge(
   } else {
     Vec::new()
   };
+  let can_hold = |(codec, attached): &(String, bool)| {
+    if audio_only {
+      holds_cover(&file_format, codec)
+    } else {
+      mp4_can_hold_codec(codec, *attached)
+    }
+  };
   // The merge of music files keeps all covers or none, because it copies the inputs as they are.
-  let covers_fit = !audio_only
-    || (holds_covers(&file_format)
-      && shared_secondary
-        .iter()
-        .all(|(codec, attached)| mp4_can_hold_codec(codec, *attached)));
-  // Only the streams the MP4 format can hold are kept (e.g. a `gif` cover is not). The index is the
+  let covers_fit = !audio_only || shared_secondary.iter().all(can_hold);
+  // Only the streams the format can hold are kept (e.g. MP4 has no `gif` covers). The index is the
   // stream's position among the video streams, starting at 1 (0 is the picture).
   let kept: Vec<(usize, bool)> = shared_secondary
     .iter()
     .enumerate()
-    .filter(|(_, (codec, attached))| covers_fit && mp4_can_hold_codec(codec, *attached))
+    .filter(|(_, stream)| covers_fit && can_hold(stream))
     .map(|(position, (_, attached))| (position + pictures, *attached))
     .collect();
   let keep_video_streams: Vec<usize> = kept.iter().map(|(index, _)| *index).collect();
@@ -322,10 +329,15 @@ pub fn plan_merge(
     .collect();
   // Converted inputs always get H.264 video, so copied inputs could have a different video
   // codec and break `-c copy`. If any input is converted, convert all of them. Music files have no
-  // video, so there an input that fits is copied, which keeps its quality. This does not work for
-  // codecs that need their own header. AAC is one of them too: HE-AAC and AAC-LC have the same name.
+  // video, so there an input that fits is copied, which keeps its quality. This does not work when
+  // the first input needs its own header, because converted inputs have another one. AAC never works:
+  // HE-AAC and AAC-LC have the same name, but not the same header.
+  let first_needs_own_header = reference_layout
+    .iter()
+    .flatten()
+    .any(|(_, _, header)| header.is_some());
   let copies_fitting_inputs =
-    audio_only && profile.is_some_and(|p| p.codec != "aac" && !needs_own_header(p.codec));
+    audio_only && !first_needs_own_header && profile.is_some_and(|p| p.codec != "aac");
   let convert_all =
     force_convert || (!copies_fitting_inputs && decisions.iter().any(|(convert, _)| *convert));
   let actions = decisions
@@ -1156,6 +1168,23 @@ mod test_plan_merge_music {
   }
 
   #[test]
+  fn converts_opus_files_that_have_another_gain_than_the_first_one() {
+    // The header is only set for files with a gain (see `parse_opus_headers`).
+    let normal = || vec![audio("opus", 48_000)];
+    let louder = || vec![audio_with_header("opus", "0006 00")];
+    let quieter = || vec![audio_with_header("opus", "00fa 00")];
+    for (probes, actions) in [
+      ([louder(), louder()], [InputAction::Copy, InputAction::Copy]),
+      ([normal(), louder()], [InputAction::Copy, CONVERT]),
+      // A copied first file would pass its gain on to the converted ones.
+      ([louder(), normal()], [CONVERT, CONVERT]),
+      ([louder(), quieter()], [CONVERT, CONVERT]),
+    ] {
+      assert_eq!(plan("opus", &probes).actions, actions, "{probes:?}");
+    }
+  }
+
+  #[test]
   fn ignores_the_header_of_aac_files() {
     let probes = vec![
       vec![audio_with_header("aac", "MD5:1")],
@@ -1225,6 +1254,26 @@ mod test_plan_merge_music {
     assert_eq!(plan.actions, vec![InputAction::Copy, InputAction::Copy]);
     assert!(plan.keep_video_streams.is_empty());
     assert!(plan.attached_covers.is_empty());
+  }
+
+  #[test]
+  fn keeps_the_cover_types_that_the_format_can_hold() {
+    for (file_format, codec, cover_type, kept) in [
+      ("flac", "flac", "tiff", true),
+      ("flac", "flac", "gif", false),
+      ("mp3", "mp3", "webp", true),
+      ("mp3", "mp3", "gif", true),
+      ("m4a", "aac", "bmp", true),
+      ("m4a", "aac", "tiff", false),
+    ] {
+      let input = vec![audio(codec, 48_000), cover(cover_type)];
+      let plan = plan(file_format, &[input.clone(), input]);
+      let expected: &[usize] = if kept { &[0] } else { &[] };
+      assert_eq!(
+        plan.keep_video_streams, expected,
+        "{cover_type} in {file_format}"
+      );
+    }
   }
 
   #[test]

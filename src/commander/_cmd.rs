@@ -12,7 +12,8 @@ use clap::ArgMatches;
 use encoder::{audio_encode_args, convert_with_cpu_fallback};
 use lazy_static::lazy_static;
 use parse::{
-  is_hevc_codec_output, parse_bit_rate, parse_flat_chapters, parse_flat_streams, parse_out_time_us,
+  is_hevc_codec_output, parse_bit_rate, parse_flat_chapters, parse_flat_streams,
+  parse_opus_headers, parse_out_time_us,
 };
 use path_slash::PathBufExt;
 use std::{
@@ -453,7 +454,8 @@ pub fn adjust_fps_by_ffmpeg(
 /// One stream reported by ffprobe. `sample_rate` and `channels` are only set for audio.
 /// `attached_pic` is true for a cover image stored as a video stream (ffprobe's `attached_pic`
 /// disposition), such as album art. `bits` is the bit depth of lossless audio. `header` is a hash
-/// of the codec's header (FFmpeg's extradata), if it has one.
+/// of the codec's header (FFmpeg's extradata), if it has one. For Opus it is only the part that
+/// changes the sound (see `parse_opus_headers`).
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 pub struct MediaStream {
   pub kind: String,
@@ -475,27 +477,47 @@ pub struct AudioProfile {
   pub bits: Option<u32>,
 }
 
-/// Lists the streams of a media file with one ffprobe call.
-/// Returns `Err` if ffprobe fails or an audio stream lacks its sample rate or channels.
-pub fn probe_streams(media_path: &str) -> Result<Vec<MediaStream>, String> {
+/// Runs ffprobe on a media file and returns its output. `args` say what it shows.
+fn run_ffprobe(args: &[&str], media_path: &str) -> Result<String, String> {
   let output = Command::new("ffprobe")
-    .args([
-      "-v",
-      "error",
-      "-show_data_hash",
-      "md5",
-      "-show_entries",
-      "stream=codec_type,codec_name,sample_rate,channels,bits_per_raw_sample,extradata_hash:stream_disposition=attached_pic",
-      "-of",
-      "flat",
-      media_path,
-    ])
+    .args(["-v", "error", "-of", "flat"])
+    .args(args)
+    .arg(media_path)
     .output()
     .map_err(|err| err.to_string())?;
   if !output.status.success() {
     return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
   }
-  parse_flat_streams(&String::from_utf8_lossy(&output.stdout))
+  Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+/// Lists the streams of a media file with one ffprobe call, or with two if it has Opus audio.
+/// Returns `Err` if ffprobe fails or an audio stream lacks its sample rate or channels.
+pub fn probe_streams(media_path: &str) -> Result<Vec<MediaStream>, String> {
+  let entries = "stream=codec_type,codec_name,sample_rate,channels,bits_per_raw_sample,\
+                 extradata_hash:stream_disposition=attached_pic";
+  let args = ["-show_data_hash", "md5", "-show_entries", entries];
+  let mut streams = parse_flat_streams(&run_ffprobe(&args, media_path)?)?;
+  // Opus headers also differ in fields that do not change the sound, so a hash of them is no help.
+  // Only audio is dumped, because the dump of an attached font would hold the whole font file.
+  if streams.iter().any(|stream| stream.codec == "opus") {
+    let entries = "stream=extradata";
+    let args = [
+      "-select_streams",
+      "a",
+      "-show_data",
+      "-show_entries",
+      entries,
+    ];
+    let headers = parse_opus_headers(&run_ffprobe(&args, media_path)?);
+    let audio = streams.iter_mut().filter(|stream| stream.kind == "audio");
+    for (stream, header) in audio.zip(headers) {
+      if stream.codec == "opus" {
+        stream.header = header;
+      }
+    }
+  }
+  Ok(streams)
 }
 
 /// One chapter stored in an input file. Times are in seconds from the start of that file.
@@ -509,24 +531,11 @@ pub struct InputChapter {
 /// Lists the chapters stored in a media file with one ffprobe call.
 /// Returns `Err` if ffprobe fails. A file without chapters gives an empty list.
 pub fn probe_chapters(media_path: &str) -> Result<Vec<InputChapter>, String> {
-  let output = Command::new("ffprobe")
-    .args([
-      "-v",
-      "error",
-      "-show_entries",
-      "chapter=start_time,end_time:chapter_tags=title",
-      "-of",
-      "flat",
-      media_path,
-    ])
-    .output()
-    .map_err(|err| err.to_string())?;
-  if !output.status.success() {
-    return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-  }
-  Ok(parse_flat_chapters(&String::from_utf8_lossy(
-    &output.stdout,
-  )))
+  let args = [
+    "-show_entries",
+    "chapter=start_time,end_time:chapter_tags=title",
+  ];
+  Ok(parse_flat_chapters(&run_ffprobe(&args, media_path)?))
 }
 
 /// Returns the length of a media file in seconds, read with ffprobe.
@@ -661,6 +670,29 @@ mod test_ffmpeg_integration {
     assert_eq!(audio.codec, "aac");
     assert_eq!(audio.sample_rate, Some(44100));
     assert_eq!(audio.channels, Some(1));
+  }
+
+  #[test]
+  fn probe_streams_reads_the_gain_of_opus_files() {
+    let dir = TempDir::new("opus-gain");
+    // The gain is a number in the header that tells players to make the file louder or quieter.
+    let header = |name: &str, gain: &str| {
+      let path = dir.path(name);
+      let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1"])
+        .args(["-c:a", "libopus", "-bsf:a"])
+        .arg(format!("opus_metadata=gain={gain}"))
+        .arg(&path)
+        .status()
+        .expect("ffmpeg must be installed");
+      assert!(status.success(), "failed to create the Opus test file");
+      let streams = probe_streams(path.to_str().unwrap()).unwrap();
+      streams[0].header.clone()
+    };
+    assert_eq!(header("normal.opus", "0"), None);
+    let louder = header("louder.opus", "1536");
+    assert!(louder.is_some());
+    assert_ne!(louder, header("quieter.opus", "-1536"));
   }
 
   #[test]
